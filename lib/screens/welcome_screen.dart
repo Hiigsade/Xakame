@@ -90,10 +90,11 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                           ),
                         ],
                       ),
-                      child: const Icon(
-                        Icons.waving_hand_rounded,
-                        color: XakameTheme.bg,
-                        size: 48,
+                      child: const Center(
+                        child: _WavingHandIcon(
+                          color: XakameTheme.bg,
+                          size: 48,
+                        ),
                       ),
                     ),
                   ),
@@ -110,7 +111,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Barnaamijka kuu caawinaya inaad xakamayso\nwaqtiga shaashadda',
+                    'Barnaamijka kaa caawinaya inaad xakamayso\nisticmaalka teleefanka',
                     style: TextStyle(
                       fontSize: 15,
                       color: Colors.white.withValues(alpha: 0.6),
@@ -125,7 +126,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Maxaa lagugu magacaabaa?',
+                          'Geli Magacaaga?',
                           style: TextStyle(
                             fontSize: 14,
                             color: Colors.white70,
@@ -141,7 +142,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                           ),
                           onChanged: (_) => setState(() {}),
                           decoration: InputDecoration(
-                            hintText: 'Geli magacaaga...',
+                            hintText: 'Qor magacaaga...',
                             hintStyle: const TextStyle(color: Colors.white38),
                             filled: true,
                             fillColor: XakameTheme.bg,
@@ -160,7 +161,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                   ),
                   const SizedBox(height: 32),
                   AnimatedPrimaryButton(
-                    text: 'Sii Wad',
+                    text: 'Sii soco',
                     icon: Icons.arrow_forward_rounded,
                     onPressed: isButtonEnabled ? _saveAndContinue : null,
                   ),
@@ -169,6 +170,102 @@ class _WelcomeScreenState extends State<WelcomeScreen>
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A natural waving hand animation widget that rotates rhythmically around the wrist pivot.
+class _WavingHandIcon extends StatefulWidget {
+  final double size;
+  final Color color;
+
+  const _WavingHandIcon({
+    required this.size,
+    required this.color,
+  });
+
+  @override
+  State<_WavingHandIcon> createState() => _WavingHandIconState();
+}
+
+class _WavingHandIconState extends State<_WavingHandIcon>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _waveAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+
+    // Sequence of rotation angles simulating a real hand wave:
+    // tilt left -> tilt right -> tilt left -> tilt right -> settle
+    _waveAnimation = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.0, end: -0.28)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 15,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: -0.28, end: 0.28)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 25,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.28, end: -0.22)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 25,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: -0.22, end: 0.15)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 20,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.15, end: 0.0)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 15,
+      ),
+    ]).animate(_controller);
+
+    _runWaveLoop();
+  }
+
+  void _runWaveLoop() async {
+    while (mounted) {
+      await Future.delayed(const Duration(milliseconds: 600));
+      if (!mounted) break;
+      await _controller.forward(from: 0.0);
+      if (!mounted) break;
+      await Future.delayed(const Duration(milliseconds: 1400));
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _waveAnimation,
+      builder: (context, child) {
+        return Transform.rotate(
+          angle: _waveAnimation.value,
+          alignment: Alignment.bottomRight,
+          child: child,
+        );
+      },
+      child: Icon(
+        Icons.waving_hand_rounded,
+        color: widget.color,
+        size: widget.size,
       ),
     );
   }

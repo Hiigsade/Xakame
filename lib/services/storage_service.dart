@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/focus_session.dart';
+import '../utils/time_utils.dart';
 
 /// Centralized persistence service using SharedPreferences.
 class StorageService {
@@ -38,7 +39,7 @@ class StorageService {
   Future<void> setGoal(String g) => _prefs.setString(_keyGoal, g);
 
   // ── Hours Per Day ──
-  int get hoursPerDay => _prefs.getInt(_keyHoursPerDay) ?? 5;
+  int get hoursPerDay => _prefs.getInt(_keyHoursPerDay) ?? 2;
   Future<void> setHoursPerDay(int h) => _prefs.setInt(_keyHoursPerDay, h);
 
   // ── Blocked Apps ──
@@ -51,6 +52,72 @@ class StorageService {
   int get pomodoroDuration => _prefs.getInt(_keyPomodoroDuration) ?? 25;
   Future<void> setPomodoroDuration(int m) =>
       _prefs.setInt(_keyPomodoroDuration, m);
+
+  // ── Daily App Budget Minutes (Hard Budget) ──
+  static const _keyDailyAppBudgetMinutes = 'dailyAppBudgetMinutes';
+  int get dailyAppBudgetMinutes => _prefs.getInt(_keyDailyAppBudgetMinutes) ?? 45;
+  Future<void> setDailyAppBudgetMinutes(int m) =>
+      _prefs.setInt(_keyDailyAppBudgetMinutes, m);
+
+  // ── Per-App Individual Limits (Package -> Minutes) ──
+  static const _keyIndividualAppLimits = 'individualAppLimits';
+
+  Map<String, int> getAppLimits() {
+    final raw = _prefs.getString(_keyIndividualAppLimits);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, (v as num).toInt()));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  int getLimitForApp(String packageName) {
+    final limits = getAppLimits();
+    return limits[packageName] ?? dailyAppBudgetMinutes;
+  }
+
+  Future<void> setAppLimit(String packageName, int minutes) async {
+    final current = getAppLimits();
+    current[packageName] = minutes;
+    await _prefs.setString(_keyIndividualAppLimits, jsonEncode(current));
+  }
+
+  // ── Emergency Pass / Quick Access (Max 2 Unlocks per Day) ──
+  static const _keyEmergencyPassCount = 'emergencyPassCount';
+  static const _keyEmergencyPassDate = 'emergencyPassDate';
+
+  int getTodayEmergencyPassCount() {
+    final today = TimeUtils.todayLocalDateKey;
+    final savedDate = _prefs.getString(_keyEmergencyPassDate);
+    if (savedDate != today) {
+      return 0;
+    }
+    return _prefs.getInt(_keyEmergencyPassCount) ?? 0;
+  }
+
+  bool canUnlockEmergencyPass() {
+    return getTodayEmergencyPassCount() < 2;
+  }
+
+  Future<void> incrementTodayEmergencyPassCount() async {
+    final today = TimeUtils.todayLocalDateKey;
+    final current = getTodayEmergencyPassCount();
+    await _prefs.setString(_keyEmergencyPassDate, today);
+    await _prefs.setInt(_keyEmergencyPassCount, current + 1);
+  }
+
+  // ── Friction Breath Interval (Minutes) ──
+  static const _keyFrictionBreathMinutes = 'frictionBreathMinutes';
+  int get frictionBreathMinutes => _prefs.getInt(_keyFrictionBreathMinutes) ?? 10;
+  Future<void> setFrictionBreathMinutes(int m) =>
+      _prefs.setInt(_keyFrictionBreathMinutes, m);
+
+  // ── Streak Days ──
+  static const _keyStreakDays = 'streakDays';
+  int get streakDays => _prefs.getInt(_keyStreakDays) ?? 1;
+  Future<void> setStreakDays(int days) => _prefs.setInt(_keyStreakDays, days);
 
   // ── Daily Goal Minutes ──
   int get dailyGoalMinutes => _prefs.getInt(_keyDailyGoalMinutes) ?? 120;

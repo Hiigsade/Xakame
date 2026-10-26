@@ -30,7 +30,12 @@ migrate_working_dir/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
-/build/
+build/
+**/build/
+.gradle/
+**/.gradle/
+*.apk
+*.aab
 /coverage/
 
 # Symbolication related

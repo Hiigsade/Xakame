@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/sound_service.dart';
 import '../theme/xakame_theme.dart';
 import '../widgets/shared_widgets.dart';
 import 'app_selection_screen.dart';
@@ -24,10 +25,10 @@ class _GoalSettingScreenState extends State<GoalSettingScreen> {
   final List<Map<String, dynamic>> _chipGoals = [
     {'text': 'Barashada Koodhka', 'icon': Icons.code_rounded},
     {'text': 'Waxbarashada Jaamacadda', 'icon': Icons.school_rounded},
-    {'text': 'Akhriska Buugga', 'icon': Icons.menu_book_rounded},
+    {'text': 'Akhriska Buugaagta', 'icon': Icons.menu_book_rounded},
     {'text': 'Hawl Ganacsi', 'icon': Icons.business_center_rounded},
     {'text': 'Jimicsiga', 'icon': Icons.fitness_center_rounded},
-    {'text': 'Barashada Luqadda', 'icon': Icons.translate_rounded},
+    {'text': 'Barashada Luqadaha', 'icon': Icons.translate_rounded},
   ];
 
   @override
@@ -45,6 +46,7 @@ class _GoalSettingScreenState extends State<GoalSettingScreen> {
   }
 
   void _onChipSelected(String goal) {
+    AppSoundService.playSelection();
     setState(() {
       _customGController.clear();
       _selectedGoal = goal;
@@ -73,7 +75,7 @@ class _GoalSettingScreenState extends State<GoalSettingScreen> {
                 ),
                 const SizedBox(height: 20),
                 const Text(
-                  'Maxaad hadda rabtaa inaad qabato?',
+                  'Waa maxay yoolkaaga ugu weyn?',
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,

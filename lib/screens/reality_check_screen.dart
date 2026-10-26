@@ -7,10 +7,12 @@ import 'goal_setting_screen.dart';
 /// Screen 2: Reality Check – shows 10-year impact of screen time.
 class RealityCheckScreen extends StatelessWidget {
   final int hoursPerDay;
+  final int targetGoalHours;
   final String userName;
   const RealityCheckScreen({
     super.key,
     required this.hoursPerDay,
+    this.targetGoalHours = 2,
     required this.userName,
   });
 
@@ -38,7 +40,7 @@ class RealityCheckScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  '$userName, ma ogtahay inta ay noqonayso 10 sano ka dib?',
+                  '$userName, ma ogtahay inta saacadood ee kaa lumi doonta 10-ka sano ee soo socda?',
                   style: const TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
@@ -90,14 +92,19 @@ class RealityCheckScreen extends StatelessWidget {
                       const SizedBox(height: 20),
                       const Divider(color: Colors.white12),
                       const SizedBox(height: 20),
-                      const Text(
-                        'Haddii aad xaddigan ku sii socoto, in ka badan laba sano oo noloshaada ah waxaad ku lumin doontaa eegista shaashadda!',
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: Colors.white70,
-                          height: 1.6,
-                        ),
-                        textAlign: TextAlign.center,
+                      Builder(
+                        builder: (context) {
+                          int lifeTimeYears = (hoursPerDay * 60 / 24).round();
+                          return Text(
+                            'Haddii aad xaddigan ku sii socoto, inta ka dhiman noloshaada waxaad filaysaa inaad ka lumiso ku dhawaad $lifeTimeYears sano adigoo eegaya shaashadda!',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              color: Colors.white70,
+                              height: 1.6,
+                            ),
+                            textAlign: TextAlign.center,
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -109,7 +116,7 @@ class RealityCheckScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Waxa aad ku samayn lahayd waqtigaas:',
+                        'Waqtigaas waxaad ku qabsan lahayd:',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
@@ -134,13 +141,13 @@ class RealityCheckScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 40),
                 AnimatedPrimaryButton(
-                  text: 'Bilaw Badbaadinta Noloshaada',
+                  text: 'Badbaadi Waqtigaaga Hadda',
                   icon: Icons.rocket_launch_rounded,
                   onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => GoalSettingScreen(
-                        hoursPerDay: hoursPerDay,
+                        hoursPerDay: targetGoalHours,
                         userName: userName,
                       ),
                     ),

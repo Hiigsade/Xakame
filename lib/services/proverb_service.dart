@@ -7,40 +7,40 @@ class ProverbService {
   static const List<Map<String, String>> _proverbs = [
     // ── Waqti / Time ──
     {
-      'text': 'Waqtigu waa seef, haddaadan jarin wuu ku jarayaa.',
-      'meaning': 'Waqtigu waa aad u qiimo badan.',
+      'text': 'Waqti tegay tiigsi ma leh.',
+      'meaning': 'Waxaad maanta samayn karto bari haka dhigin.',
       'category': 'waqti',
     },
     {
-      'text': 'Waqti tagay tiigsi ma leh.',
-      'meaning': 'Waxaad maanta samayn karto ha dhaafin berri.',
+      'text': 'Rag iyo waqti baa wada ordaya.',
+      'meaning': 'Waqtigu waa qaali ee si wanaagsan uga faa\'iidayso.',
       'category': 'waqti',
     },
     {
-      'text': 'Berri waa barasho cusub.',
-      'meaning': 'Maalin walba fursad cusub ayaa la helaa.',
+      'text': 'Waxad tahay qof muhiim ah.',
+      'meaning': 'Waqtigaagu waa qaali, naftaadana horumari.',
       'category': 'waqti',
     },
 
     // ── Dadaal / Effort ──
     {
-      'text': 'Qofkii seexdaa sicii dibi dhalay.',
+      'text': 'Qofkii seexdaa siciisu dibi dhalay.',
       'meaning': 'Dadaal la\'aani waxba kama keento.',
       'category': 'dadaal',
     },
     {
-      'text': 'Hawl yaraan waa hanti yaraan.',
-      'meaning': 'Wax la\'aantii shaqo waxba lama helo.',
+      'text': 'Gacmo wadajir bay wax ku gooyaan.',
+      'meaning': 'Wada shaqaynta iyo isku duubnidu waa awood.',
       'category': 'dadaal',
     },
     {
-      'text': 'Nin aan hawl badnayn, habar badan.',
-      'meaning': 'Qof aan waxba qaban wax badan ayuu ka cawdaa.',
+      'text': 'Intaadan falin ka fiirso.',
+      'meaning': 'Wax walba oo aad qabanayso qorshe u yeel.',
       'category': 'dadaal',
     },
     {
-      'text': 'Fari qof kay ku godantahay ayaa u kulul.',
-      'meaning': 'Dadaal la\'aantii waxba lagama guuleysto.',
+      'text': 'Fari qofkay ku godan tahay baa damqata.',
+      'meaning': 'Dhibta qofka haysata isaga ayuun baa dareemi kara.',
       'category': 'dadaal',
     },
 
@@ -51,48 +51,42 @@ class ProverbService {
       'category': 'aqoon',
     },
     {
-      'text': 'Aqoon xumo walbaa hoggaaminteeda leedahay.',
-      'meaning': 'Aqoontu waa ilaalin.',
+      'text': 'Barasho horteed hay nicin.',
+      'meaning': 'Intaadan tillaabo qaadin xaqiiqada raadi.',
       'category': 'aqoon',
     },
     {
-      'text': 'Waxbarasho waa iftiinka berri.',
-      'meaning': 'Barashadu waa mustaqbalka.',
+      'text': 'Aqooni waa awood.',
+      'meaning': 'Qofka wax yaqaanaa dadka waa ka horreeyaa.',
       'category': 'aqoon',
     },
 
     // ── Isku Kalsoonaan / Self-Discipline ──
     {
-      'text': 'Ninkii naftisa talo u sheegaa, talo dambe uma baahna.',
-      'meaning': 'Is-xakamayntu waa awood.',
+      'text': 'Ninkii naftiisa yaqaan, cidla laguma helo.',
+      'meaning': 'Is-kalsoonidu waa furaha dhiiranaanta.',
       'category': 'isku_kalsoonaan',
     },
     {
-      'text': 'Sabrigu waa liin, laakiin miraheeda way macaan yihiin.',
-      'meaning': 'Dulqaadku waa lagu guuleysto.',
+      'text': 'Samir iyo iimaan waa furaha nolosha.',
+      'meaning': 'Dulqaadka iyo iimaanku waa lagu guuleystaa.',
       'category': 'isku_kalsoonaan',
     },
     {
-      'text': 'Hadal badan, hawl yar.',
-      'meaning': 'Ficil tusaale wanaagsan ayuu ka roon yahay hadal badan.',
-      'category': 'isku_kalsoonaan',
-    },
-    {
-      'text': 'Haddaad doonayso wax aad haysato, xakamo waxaad isticmaasho.',
-      'meaning': 'Is-xakamayntu waa furaha guusha.',
+      'text': 'Hadal badan haan ma buuxiyo.',
+      'meaning': 'Ficilka ayaa ka wanaagsan hadalka badan.',
       'category': 'isku_kalsoonaan',
     },
 
     // ── Guul / Success ──
     {
-      'text': 'Guusha waxay u imaan dadka dadaala.',
-      'meaning': 'Dadaalku waa dariiqa guusha.',
+      'text': 'Abaal raaga rag baa leh.',
+      'meaning': 'Guushu waxay u baahan tahay samir iyo karti.',
       'category': 'guul',
     },
     {
-      'text':
-          'Qof walba wuxuu ku guuleystaa waxay ku xidhan tahay dadaalkiisa.',
-      'meaning': 'Adiga ayaa mas\'uulka mustaqbalkaaga.',
+      'text': 'Carrab dab yar baa shida, darato wayna wuu demin karaa.',
+      'meaning': 'Saameyn wanaagsan abuur si aad u guulaysato.',
       'category': 'guul',
     },
   ];
@@ -101,6 +95,9 @@ class ProverbService {
   static String randomProverb() {
     return _proverbs[_random.nextInt(_proverbs.length)]['text']!;
   }
+
+  /// Alias for randomProverb().
+  static String random() => randomProverb();
 
   /// Get a random proverb from a specific category.
   static String randomFromCategory(String category) {

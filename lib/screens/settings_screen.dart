@@ -2,13 +2,50 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/app_provider.dart';
+import '../services/blocker_service.dart';
 import '../theme/xakame_theme.dart';
 import '../widgets/shared_widgets.dart';
+import 'app_selection_screen.dart';
 import 'welcome_screen.dart';
+import 'debug_screen.dart';
 
-/// Screen 6: Settings – Pomodoro duration, daily goal, notifications, etc.
-class SettingsScreen extends StatelessWidget {
+/// Screen: Settings – reorganized with battery options in Advanced section.
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  int _debugTapCount = 0;
+  DateTime? _lastTapTime;
+  bool _advancedExpanded = false;
+
+  void _handleVersionTap() {
+    final now = DateTime.now();
+    if (_lastTapTime != null &&
+        now.difference(_lastTapTime!).inMilliseconds > 2000) {
+      _debugTapCount = 0;
+    }
+    _lastTapTime = now;
+    _debugTapCount++;
+
+    if (_debugTapCount >= 5) {
+      _debugTapCount = 0;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Xogta Baadhitaanka (Debug) waa la furay 🛠️'),
+          duration: Duration(seconds: 1),
+          backgroundColor: XakameTheme.amber,
+        ),
+      );
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const DebugScreen()),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -20,6 +57,7 @@ class SettingsScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // ── Header ──
               const Text(
                 'Dejinta',
                 style: TextStyle(
@@ -35,146 +73,8 @@ class SettingsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
 
-              // ── Focus Timer Settings ──
-              _sectionHeader('⏱ Taymeriga Foojignaanta'),
-              const SizedBox(height: 12),
-              GlassCard(
-                child: Column(
-                  children: [
-                    _settingRow(
-                      'Muddada Pomodoro',
-                      '${provider.pomodoroDuration} daqiiqo',
-                      trailing: SizedBox(
-                        width: 140,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            _circleButton(Icons.remove, () {
-                              if (provider.pomodoroDuration > 5) {
-                                provider.setPomodoroDuration(
-                                  provider.pomodoroDuration - 5,
-                                );
-                              }
-                            }),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              child: Text(
-                                '${provider.pomodoroDuration}',
-                                style: const TextStyle(
-                                  color: XakameTheme.amber,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            _circleButton(Icons.add, () {
-                              if (provider.pomodoroDuration < 120) {
-                                provider.setPomodoroDuration(
-                                  provider.pomodoroDuration + 5,
-                                );
-                              }
-                            }),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const Divider(color: Colors.white12, height: 24),
-                    _settingRow(
-                      'Hadafka Maalinlaha',
-                      '${provider.dailyGoalMinutes} daqiiqo',
-                      trailing: SizedBox(
-                        width: 140,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            _circleButton(Icons.remove, () {
-                              if (provider.dailyGoalMinutes > 15) {
-                                provider.setDailyGoalMinutes(
-                                  provider.dailyGoalMinutes - 15,
-                                );
-                              }
-                            }),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              child: Text(
-                                '${provider.dailyGoalMinutes}',
-                                style: const TextStyle(
-                                  color: XakameTheme.amber,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            _circleButton(Icons.add, () {
-                              if (provider.dailyGoalMinutes < 480) {
-                                provider.setDailyGoalMinutes(
-                                  provider.dailyGoalMinutes + 15,
-                                );
-                              }
-                            }),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // ── Notifications ──
-              _sectionHeader('🔔 Ogeysiisyada'),
-              const SizedBox(height: 12),
-              GlassCard(
-                child: _settingRow(
-                  'Ogeysiisyada',
-                  provider.notificationsEnabled ? 'Shiddan' : 'Damsan',
-                  trailing: Switch(
-                    value: provider.notificationsEnabled,
-                    onChanged: provider.setNotificationsEnabled,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // ── Strict Mode ──
-              _sectionHeader('🛡️ Qaabka Adag'),
-              const SizedBox(height: 12),
-              GlassCard(
-                child: Column(
-                  children: [
-                    _settingRow(
-                      'Strict Mode',
-                      provider.strictModeEnabled ? 'Shiddan' : 'Damsan',
-                      trailing: Switch(
-                        value: provider.strictModeEnabled,
-                        onChanged: provider.setStrictModeEnabled,
-                      ),
-                    ),
-                    if (provider.strictModeEnabled) ...[
-                      const Divider(color: Colors.white12, height: 16),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 4),
-                        child: Text(
-                          'Marka Strict Mode la shido, waxaad u baahan doontaa inaad qorto jumla si aad u furto barnaamijyada la xannibay.',
-                          style: TextStyle(
-                            color: Colors.white38,
-                            fontSize: 12,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-
               // ── Blocked Apps ──
-              _sectionHeader('🚫 Barnaamijyada La Xannibay'),
+              _sectionHeader('🚫 App-yada Xanniban'),
               const SizedBox(height: 12),
               GlassCard(
                 child: Column(
@@ -183,35 +83,70 @@ class SettingsScreen extends StatelessWidget {
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: provider.blockedApps
-                          .map(
-                            (app) => Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: XakameTheme.red.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: XakameTheme.red.withValues(alpha: 0.3),
+                      children: provider.blockedAppPackages.map((pkg) {
+                        final appInfo = provider.installedAppsCache
+                            .where((a) => a.packageName == pkg)
+                            .firstOrNull;
+                        final displayName = appInfo?.name ?? pkg;
+
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: XakameTheme.red.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: XakameTheme.red.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (appInfo?.icon != null) ...[
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: Image.memory(
+                                    appInfo!.icon!,
+                                    width: 16,
+                                    height: 16,
+                                  ),
                                 ),
-                              ),
-                              child: Text(
-                                app,
+                                const SizedBox(width: 6),
+                              ],
+                              Text(
+                                displayName,
                                 style: const TextStyle(
                                   color: Colors.white70,
                                   fontSize: 12,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
-                            ),
-                          )
-                          .toList(),
+                            ],
+                          ),
+                        );
+                      }).toList(),
                     ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Si aad u beddesho liiska, dib u bilow onboarding-ka.',
-                      style: TextStyle(color: Colors.white30, fontSize: 11),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const AppSelectionScreen(),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.edit_rounded, size: 16),
+                      label: const Text('Wax ka beddel App-yada'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white70,
+                        side: const BorderSide(color: Colors.white24),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -225,30 +160,6 @@ class SettingsScreen extends StatelessWidget {
                 borderColor: XakameTheme.red.withValues(alpha: 0.3),
                 child: Column(
                   children: [
-                    _dangerButton(
-                      context,
-                      'Tirtir Taariikhda Kullamada',
-                      'Tani waxay tirtireysaa dhammaan kullamadadii la kaydiyay.',
-                      () async {
-                        final confirmed = await _confirmDialog(
-                          context,
-                          'Tirtir Taariikhda',
-                          'Ma hubtaa? Taariikhda kullamadaada oo dhan waa la tirtiri doonaa.',
-                        );
-                        if (confirmed == true) {
-                          await provider.storage.clearSessions();
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Taariikhda waa la tirtiray ✓'),
-                                backgroundColor: XakameTheme.green,
-                              ),
-                            );
-                          }
-                        }
-                      },
-                    ),
-                    const Divider(color: Colors.white12, height: 24),
                     _dangerButton(
                       context,
                       'Dib U Deji App-ka Oo Dhan',
@@ -276,15 +187,100 @@ class SettingsScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(height: 24),
+
+              // ── Advanced (collapsed) ──
+              GlassCard(
+                padding: EdgeInsets.zero,
+                child: Theme(
+                  data: Theme.of(context).copyWith(
+                    dividerColor: Colors.transparent,
+                  ),
+                  child: ExpansionTile(
+                    initiallyExpanded: _advancedExpanded,
+                    onExpansionChanged: (v) => setState(() => _advancedExpanded = v),
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    title: const Text(
+                      'Xulashooyinka Horumarsan',
+                      style: TextStyle(
+                        color: Colors.white60,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    leading: const Icon(
+                      Icons.tune_rounded,
+                      color: Colors.white38,
+                      size: 20,
+                    ),
+                    iconColor: Colors.white38,
+                    collapsedIconColor: Colors.white38,
+                    children: [
+                      const Text(
+                        'Moobillada Tecno, Infinix, iyo Xiaomi waxay u baahan yihiin in loo furo \'Auto-start\' iyo in batariga laga dhigo \'Unrestricted\' si xannibaaddu u shaqayso.',
+                        style: TextStyle(
+                          color: Colors.white60,
+                          fontSize: 11.5,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => BlockerService.requestIgnoreBatteryOptimizations(),
+                              icon: const Icon(Icons.battery_charging_full_rounded, size: 16),
+                              label: const Text('Furo Xayiraadda Batariga', style: TextStyle(fontSize: 11.5)),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.tealAccent,
+                                side: const BorderSide(color: Colors.tealAccent),
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => BlockerService.openAutoStartSettings(),
+                              icon: const Icon(Icons.flash_on_rounded, size: 16),
+                              label: const Text('Auto-Start', style: TextStyle(fontSize: 11.5)),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: XakameTheme.amber,
+                                side: const BorderSide(color: XakameTheme.amber),
+                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(height: 32),
 
               // App info
               Center(
                 child: Column(
                   children: [
-                    const Text(
-                      'Xakame v1.0.0',
-                      style: TextStyle(color: Colors.white24, fontSize: 12),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _handleVersionTap,
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                        child: Text(
+                          'Xakame v1.0.0',
+                          style: TextStyle(color: Colors.white24, fontSize: 12),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -312,50 +308,6 @@ class SettingsScreen extends StatelessWidget {
         fontSize: 15,
         fontWeight: FontWeight.bold,
         color: Colors.white70,
-      ),
-    );
-  }
-
-  Widget _settingRow(String title, String subtitle, {Widget? trailing}) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: const TextStyle(color: Colors.white38, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-        if (trailing != null) trailing,
-      ],
-    );
-  }
-
-  Widget _circleButton(IconData icon, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white.withValues(alpha: 0.08),
-          border: Border.all(color: Colors.white12),
-        ),
-        child: Icon(icon, color: Colors.white70, size: 16),
       ),
     );
   }

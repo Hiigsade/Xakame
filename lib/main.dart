@@ -7,7 +7,11 @@ import 'screens/home_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/notification_service.dart';
 import 'services/storage_service.dart';
+import 'services/blocker_service.dart';
 import 'theme/xakame_theme.dart';
+
+final GlobalKey<NavigatorState> globalNavigatorKey =
+    GlobalKey<NavigatorState>();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,11 +47,13 @@ class XakameApp extends StatelessWidget {
       create: (_) {
         final provider = AppProvider(storage);
         if (storage.onboardingComplete) {
-          provider.initTimer();
+          BlockerService.initialize();
+          BlockerService.startMonitoring(provider);
         }
         return provider;
       },
       child: MaterialApp(
+        navigatorKey: globalNavigatorKey,
         title: 'Xakame - Focus & Digital Wellbeing',
         debugShowCheckedModeBanner: false,
         theme: XakameTheme.theme,
