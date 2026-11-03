@@ -6,6 +6,7 @@ import 'providers/app_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/notification_service.dart';
+import 'services/supabase_service.dart';
 import 'services/storage_service.dart';
 import 'services/blocker_service.dart';
 import 'theme/xakame_theme.dart';
@@ -33,6 +34,7 @@ void main() async {
   final storageService = StorageService();
   await storageService.init();
   await NotificationService().init();
+  await SupabaseService().init();
 
   runApp(XakameApp(storage: storageService));
 }

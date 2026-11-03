@@ -10,6 +10,8 @@ import '../widgets/app_icon_image.dart';
 import 'app_selection_screen.dart';
 import 'welcome_screen.dart';
 import 'debug_screen.dart';
+import '../services/supabase_service.dart';
+import 'auth_screen.dart';
 
 /// Screen: Settings – reorganized with battery options in Advanced section.
 class SettingsScreen extends StatefulWidget {
@@ -136,6 +138,8 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                 style: const TextStyle(fontSize: 13, color: Colors.white54),
               ),
               const SizedBox(height: 24),
+
+              _buildAccountSection(context, provider),
 
               // ── Blocked Apps ──
               _sectionHeader('🚫 App-yada Xanniban'),
@@ -416,6 +420,131 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           ),
         );
       },
+    );
+  }
+
+  Widget _buildAccountSection(BuildContext context, AppProvider provider) {
+    final supabase = SupabaseService();
+    final isLoggedIn = supabase.isLoggedIn;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionHeader('☁️ Akoonka & Cloud Backup'),
+        const SizedBox(height: 12),
+        GlassCard(
+          padding: const EdgeInsets.all(16),
+          child: isLoggedIn
+              ? Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: XakameTheme.green.withValues(alpha: 0.15),
+                        border: Border.all(color: XakameTheme.green.withValues(alpha: 0.4)),
+                      ),
+                      child: Icon(Icons.cloud_done_rounded, color: XakameTheme.green, size: 22),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                supabase.userPhone,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: XakameTheme.green.withValues(alpha: 0.2),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'Ku Xiran',
+                                  style: TextStyle(color: XakameTheme.green, fontSize: 10, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Xadkaaga iyo streak-gaagu waxay ku badbaadsan yihiin Cloud-ka.',
+                            style: TextStyle(color: Colors.white54, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.logout_rounded, color: Colors.white38, size: 20),
+                      tooltip: 'Ka Bax',
+                      onPressed: () async {
+                        await supabase.signOut();
+                        setState(() {});
+                      },
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: XakameTheme.amber.withValues(alpha: 0.15),
+                        border: Border.all(color: XakameTheme.amber.withValues(alpha: 0.4)),
+                      ),
+                      child: const Icon(Icons.cloud_off_rounded, color: XakameTheme.amber, size: 22),
+                    ),
+                    const SizedBox(width: 14),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Bilaa Akoon',
+                            style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Ku xiro lambarkaaga si aad u badbaadiso xogtaada.',
+                            style: TextStyle(color: Colors.white54, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ElevatedButton(
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const AuthScreen(isFromOnboarding: false)),
+                        );
+                        setState(() {});
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: XakameTheme.amber,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        elevation: 0,
+                      ),
+                      child: const Text('Gal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                    ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: 24),
+      ],
     );
   }
 

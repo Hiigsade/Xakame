@@ -7,7 +7,7 @@ import '../services/sound_service.dart';
 import '../theme/xakame_theme.dart';
 import '../services/blocker_service.dart';
 import '../widgets/app_icon_image.dart';
-import 'home_screen.dart';
+import 'auth_screen.dart';
 
 class AppSelectionScreen extends StatefulWidget {
   final int? hoursPerDay;
@@ -674,7 +674,9 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
             if (!context.mounted) return;
             Navigator.pushAndRemoveUntil(
               context,
-              MaterialPageRoute(builder: (_) => const HomeScreen()),
+              MaterialPageRoute(
+                builder: (_) => const AuthScreen(isFromOnboarding: true),
+              ),
               (route) => false,
             );
           } else {
