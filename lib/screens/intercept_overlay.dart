@@ -12,11 +12,15 @@ import '../widgets/shared_widgets.dart';
 class InterceptOverlay extends StatefulWidget {
   final String packageName;
   final num todayUsageMs;
+  final bool isSettingsBlocked;
+  final bool isUninstallBlocked;
 
   const InterceptOverlay({
     super.key,
     this.packageName = '',
     this.todayUsageMs = 0,
+    this.isSettingsBlocked = false,
+    this.isUninstallBlocked = false,
   });
 
   @override
@@ -27,7 +31,21 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
   static const String _strictPledge =
       'Waxaan ballan qaadayaa inaanan waqtigayga ku lumin app-kan, oo aan hadda ku laabto dantayda.';
 
+  bool get _isSettings =>
+      widget.isSettingsBlocked ||
+      widget.packageName == 'com.android.settings' ||
+      widget.packageName == 'com.google.android.settings';
+
+  bool get _isUninstall =>
+      widget.isUninstallBlocked ||
+      widget.packageName.contains('packageinstaller');
+
+  bool get _isStrictProtected => _isSettings || _isUninstall;
+
   void _showFrictionChallenge(BuildContext context) {
+    // ZERO bypass/unlock loophole on protected Settings sub-screens or Uninstaller
+    if (_isStrictProtected) return;
+
     final provider = context.read<AppProvider>();
     if (!provider.storage.canUnlockEmergencyPass()) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -49,8 +67,11 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
         onPledgeCompleted: () async {
           Navigator.pop(ctx);
           await provider.storage.incrementTodayEmergencyPassCount();
-          // Grant strict 10-minute emergency pass
-          await BlockerService.grantEmergencyPass(widget.packageName, 10);
+          final minutes = _isSettings ? 2 : 10;
+          if (_isSettings) {
+            await BlockerService.allowSettingsTemporarily(minutes * 60);
+          }
+          await BlockerService.grantEmergencyPass(widget.packageName, minutes);
           if (context.mounted) {
             Navigator.of(context, rootNavigator: true).pop();
           }
@@ -125,9 +146,13 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
                   const SizedBox(height: 28),
 
                   // Headline
-                  const Text(
-                    'Xadkaagii Maanta Wuu Dhammaaday 🔒',
-                    style: TextStyle(
+                  Text(
+                    _isUninstall
+                        ? 'Ma Tirtiri Kartid Xakame 🛡️'
+                        : _isSettings
+                            ? 'Qaybtan Waa La Ilaaliyay 🛡️'
+                            : 'Xadkaagii Maanta Wuu Dhammaaday 🔒',
+                    style: const TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
                       color: Colors.white,
@@ -137,7 +162,19 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
                   ),
                   const SizedBox(height: 10),
 
-                  if (widget.todayUsageMs > 0)
+                  if (_isUninstall)
+                    const Text(
+                      'Xakame wuxuu ilaalinayaa ballantaadii maanta. Ma tirtiri kartid app-ka inta Xaaladda Foojignaantu shaqaynayso ama xadkaagii maanta uu dhammaaday!',
+                      style: TextStyle(fontSize: 13, color: Colors.white60, height: 1.4),
+                      textAlign: TextAlign.center,
+                    )
+                  else if (_isSettings)
+                    const Text(
+                      'Ma beddeli kartid ogolaanshaha Xakame ama ma xiri kartid app-ka inta Xakame ilaalinayo barnaamijyadaada. Qaybaha kale ee Settings-ka (sida Display, Wi-Fi, Sound) waad isticmaali kartaa.',
+                      style: TextStyle(fontSize: 13, color: Colors.white60, height: 1.4),
+                      textAlign: TextAlign.center,
+                    )
+                  else if (widget.todayUsageMs > 0)
                     Text(
                       'Waxaad maanta app-kan ku bixisay ${_formatDuration(widget.todayUsageMs)} oo ah xadkaagii maanta.',
                       style: const TextStyle(fontSize: 13, color: Colors.white60, height: 1.4),
@@ -157,14 +194,18 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
                     padding: const EdgeInsets.all(18),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
+                      children: [
                         Row(
                           children: [
-                            Icon(Icons.format_quote_rounded, color: XakameTheme.amber, size: 20),
-                            SizedBox(width: 8),
+                            Icon(
+                              _isSettings ? Icons.lightbulb_outline_rounded : Icons.format_quote_rounded,
+                              color: XakameTheme.amber,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
                             Text(
-                              'Xusuuso:',
-                              style: TextStyle(
+                              _isSettings ? 'Talo degdeg ah:' : 'Xusuuso:',
+                              style: const TextStyle(
                                 color: XakameTheme.amber,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
@@ -172,15 +213,19 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
                             ),
                           ],
                         ),
-                        SizedBox(height: 8),
+                        const SizedBox(height: 8),
                         Text(
-                          '«Waqtigu waa seef, haddii aadan goynin isagaa ku goynaya.»\n'
-                          'Ma waxaad doonaysaa inaad noloshaada ku dhammaysato daawashada dad kale oo tooda dhisaya?',
+                          _isUninstall
+                              ? 'Xakame wuxuu u taagan yahay inuu difaaco ballanta aad naftaada la gashay. Ha u oggolaan damac daqiiqado ah inuu baabi\'iyo yoolkaaga.'
+                              : _isSettings
+                                  ? 'Qaybaha kale ee Settings-ka moobilka (sida Display, Sound, Wi-Fi, ama Wallpaper) waad u isticmaali kartaa si xor ah mar kasta.'
+                                  : '«Waqtigu waa seef, haddii aadan goynin isagaa ku goynaya.»\n'
+                                      'Ma waxaad doonaysaa inaad noloshaada ku dhammaysato daawashada dad kale oo tooda dhisaya?',
                           style: TextStyle(
                             color: Colors.white70,
                             fontSize: 12.5,
                             height: 1.5,
-                            fontStyle: FontStyle.italic,
+                            fontStyle: _isSettings ? FontStyle.normal : FontStyle.italic,
                           ),
                         ),
                       ],
@@ -191,8 +236,8 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
 
                   // Primary Choice: Go Home
                   AnimatedPrimaryButton(
-                    text: 'Ku Noqo Hawshaadii (Ka Bax)',
-                    icon: Icons.home_rounded,
+                    text: _isStrictProtected ? 'Ku Noqo (Ka Bax)' : 'Ku Noqo Hawshaadii (Ka Bax)',
+                    icon: _isStrictProtected ? Icons.arrow_back_rounded : Icons.home_rounded,
                     onPressed: () {
                       if (context.mounted) {
                         Navigator.of(context, rootNavigator: true).pop();
@@ -200,38 +245,40 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
                       BlockerService.goToHome();
                     },
                   ),
-                  const SizedBox(height: 20),
 
-                  // Friction Barrier: Active Unlock Pledge (Max 2 unlocks per day)
-                  Builder(
-                    builder: (btnCtx) {
-                      final provider = btnCtx.watch<AppProvider>();
-                      final count = provider.storage.getTodayEmergencyPassCount();
-                      final canUnlock = count < 2;
+                  // Friction Barrier: Active Unlock Pledge (ONLY for blocked apps, NEVER on Settings/Uninstall)
+                  if (!_isStrictProtected) ...[
+                    const SizedBox(height: 20),
+                    Builder(
+                      builder: (btnCtx) {
+                        final provider = btnCtx.watch<AppProvider>();
+                        final count = provider.storage.getTodayEmergencyPassCount();
+                        final canUnlock = count < 2;
 
-                      return Center(
-                        child: TextButton.icon(
-                          onPressed: () => _showFrictionChallenge(btnCtx),
-                          icon: Icon(
-                            canUnlock ? Icons.lock_open_rounded : Icons.lock_rounded,
-                            size: 16,
-                            color: canUnlock ? Colors.white38 : Colors.white24,
-                          ),
-                          label: Text(
-                            canUnlock
-                                ? 'Furitaan Degdeg ah (Xaalad Daruuri ah) • ${2 - count} haray'
-                                : 'Fursadihii maanta way dhammaadeen (2/2)',
-                            style: TextStyle(
+                        return Center(
+                          child: TextButton.icon(
+                            onPressed: () => _showFrictionChallenge(btnCtx),
+                            icon: Icon(
+                              canUnlock ? Icons.lock_open_rounded : Icons.lock_rounded,
+                              size: 16,
                               color: canUnlock ? Colors.white38 : Colors.white24,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              decoration: canUnlock ? TextDecoration.underline : TextDecoration.none,
+                            ),
+                            label: Text(
+                              canUnlock
+                                  ? 'Furitaan Degdeg ah (Xaalad Daruuri ah) • ${2 - count} haray'
+                                  : 'Fursadihii maanta way dhammaadeen (2/2)',
+                              style: TextStyle(
+                                color: canUnlock ? Colors.white38 : Colors.white24,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                decoration: canUnlock ? TextDecoration.underline : TextDecoration.none,
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),

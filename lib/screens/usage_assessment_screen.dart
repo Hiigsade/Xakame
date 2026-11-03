@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:usage_stats/usage_stats.dart';
 
+import '../services/blocker_service.dart';
 import '../services/sound_service.dart';
 import '../theme/xakame_theme.dart';
 import '../widgets/shared_widgets.dart';
@@ -27,6 +28,7 @@ class _UsageAssessmentScreenState extends State<UsageAssessmentScreen> {
     try {
       bool? isGranted = await UsageStats.checkUsagePermission();
       if (isGranted == false) {
+        await BlockerService.allowSettingsTemporarily(60);
         UsageStats.grantUsagePermission();
         setState(() => _isFetchingUsage = false);
         return;

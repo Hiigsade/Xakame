@@ -6,10 +6,12 @@ import 'package:installed_apps/installed_apps.dart';
 
 import '../services/storage_service.dart';
 import '../services/blocker_service.dart';
+import '../widgets/app_icon_image.dart';
 
 class AppProvider extends ChangeNotifier {
   final StorageService storage;
   AppProvider(this.storage) {
+    applyPendingAppChangesIfDue();
     _prefetchApps();
   }
 
@@ -29,6 +31,7 @@ class AppProvider extends ChangeNotifier {
       );
       apps.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       _installedAppsCache = apps;
+      AppIconCache.instance.putAll(apps);
       _appsLoaded = true;
       notifyListeners();
     } catch (e) {
@@ -51,6 +54,64 @@ class AppProvider extends ChangeNotifier {
   int get frictionBreathMinutes => storage.frictionBreathMinutes;
   int get streakDays => storage.streakDays;
 
+  // ── Focus Session State ──
+  bool get isFocusActive => storage.isFocusActive;
+  bool get hasSeenFocusExplainer => storage.hasSeenFocusExplainer;
+
+  Future<void> setHasSeenFocusExplainer(bool value) async {
+    await storage.setHasSeenFocusExplainer(value);
+    notifyListeners();
+  }
+
+  Future<void> setFocusSessionEndTime(int? epochMs) async {
+    await storage.setFocusSessionEndTime(epochMs);
+    await BlockerService.updateFocusState(
+      isFocusActive: epochMs != null && DateTime.now().millisecondsSinceEpoch < epochMs,
+      focusEndTimeMs: epochMs ?? 0,
+    );
+    notifyListeners();
+  }
+
+  // ── Tomorrow Effect (Pending Midnight App Changes) ──
+  Map<String, Map<String, dynamic>> get pendingAppChanges =>
+      storage.getPendingAppChanges();
+
+  Map<String, dynamic>? getPendingChangeForApp(String packageName) =>
+      storage.getPendingChangeForApp(packageName);
+
+  Future<void> schedulePendingUnblock(String packageName) async {
+    await storage.setPendingAppChange(packageName, {
+      'action': 'unblock',
+      'effectiveTimestamp': StorageService.getNextMidnightTimestamp(),
+    });
+    notifyListeners();
+  }
+
+  Future<void> schedulePendingLimitIncrease(
+    String packageName,
+    int newMinutes,
+  ) async {
+    await storage.setPendingAppChange(packageName, {
+      'action': 'increase_limit',
+      'newLimitMinutes': newMinutes,
+      'effectiveTimestamp': StorageService.getNextMidnightTimestamp(),
+    });
+    notifyListeners();
+  }
+
+  Future<void> cancelPendingChange(String packageName) async {
+    await storage.removePendingAppChange(packageName);
+    notifyListeners();
+  }
+
+  Future<void> applyPendingAppChangesIfDue() async {
+    final changed = await storage.applyPendingAppChangesIfDue();
+    if (changed) {
+      BlockerService.startMonitoring(this);
+      notifyListeners();
+    }
+  }
+
   Future<void> setDailyAppBudgetMinutes(int m) async {
     await storage.setDailyAppBudgetMinutes(m);
     BlockerService.startMonitoring(this);
@@ -61,6 +122,7 @@ class AppProvider extends ChangeNotifier {
   Map<String, int> get appLimits => storage.getAppLimits();
 
   Future<void> setAppLimit(String packageName, int minutes) async {
+    await storage.removePendingAppChange(packageName);
     await storage.setAppLimit(packageName, minutes);
     BlockerService.startMonitoring(this);
     notifyListeners();
@@ -84,6 +146,7 @@ class AppProvider extends ChangeNotifier {
       current.remove(packageName);
     } else {
       current.add(packageName);
+      await storage.removePendingAppChange(packageName);
     }
     await storage.setBlockedApps(current);
     BlockerService.startMonitoring(this);

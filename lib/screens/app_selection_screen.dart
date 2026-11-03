@@ -6,6 +6,7 @@ import '../providers/app_provider.dart';
 import '../services/sound_service.dart';
 import '../theme/xakame_theme.dart';
 import '../services/blocker_service.dart';
+import '../widgets/app_icon_image.dart';
 import 'home_screen.dart';
 
 class AppSelectionScreen extends StatefulWidget {
@@ -33,6 +34,11 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
   void initState() {
     super.initState();
     _loadApps();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<AppProvider>().applyPendingAppChangesIfDue();
+      }
+    });
   }
 
   static bool isCriticalSystemApp(String packageName, String appName) {
@@ -161,13 +167,217 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                       ),
                       backgroundColor: Colors.grey[800],
                       onSelected: (_) {
-                        provider.setAppLimit(app.packageName, mins);
                         Navigator.pop(ctx);
+                        if (mins == currentLimit) return;
+                        final isInitialOnboarding =
+                            widget.goal != null || !provider.storage.onboardingComplete;
+                        if (isInitialOnboarding || mins < currentLimit) {
+                          AppSoundService.playSelection();
+                          provider.setAppLimit(app.packageName, mins);
+                        } else {
+                          _handleLimitIncrease(context, provider, app, mins);
+                        }
                       },
                     );
                   }).toList(),
                 ),
                 const SizedBox(height: 16),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _handleLimitIncrease(
+    BuildContext context,
+    AppProvider provider,
+    AppInfo app,
+    int newLimit,
+  ) {
+    if (provider.isFocusActive) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ma beddeli kartid xannibaadda inta Xaaladda Foojignaantu shaqaynayso.',
+          ),
+          backgroundColor: XakameTheme.red,
+        ),
+      );
+      return;
+    }
+
+    _showTomorrowEffectConfirmation(
+      context: context,
+      onConfirm: () async {
+        await provider.schedulePendingLimitIncrease(app.packageName, newLimit);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Xadka cusub ee ${app.name} ($newLimit daq) wuxuu dhaqan-geli doonaa 12:00 AM.',
+              ),
+              backgroundColor: XakameTheme.amber,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      },
+    );
+  }
+
+  void _handleToggleApp(
+    BuildContext context,
+    AppProvider provider,
+    AppInfo app,
+    bool isBlocked,
+  ) {
+    final isInitialOnboarding =
+        widget.goal != null || !provider.storage.onboardingComplete;
+
+    if (isInitialOnboarding || !isBlocked) {
+      AppSoundService.playSelection();
+      provider.toggleAppBlocked(app.packageName);
+      return;
+    }
+
+    if (provider.isFocusActive) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ma beddeli kartid xannibaadda inta Xaaladda Foojignaantu shaqaynayso.',
+          ),
+          backgroundColor: XakameTheme.red,
+        ),
+      );
+      return;
+    }
+
+    final pending = provider.getPendingChangeForApp(app.packageName);
+    if (pending != null && pending['action'] == 'unblock') {
+      AppSoundService.playClick();
+      provider.cancelPendingChange(app.packageName);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Furitaankii berri waa la tirtiray. ${app.name} wuu xanniban yahay.',
+          ),
+          backgroundColor: Colors.green,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    _showTomorrowEffectConfirmation(
+      context: context,
+      onConfirm: () async {
+        await provider.schedulePendingUnblock(app.packageName);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Furitaanka ${app.name} wuxuu dhaqan-geli doonaa 12:00 AM.',
+              ),
+              backgroundColor: XakameTheme.amber,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      },
+    );
+  }
+
+  void _showTomorrowEffectConfirmation({
+    required BuildContext context,
+    required VoidCallback onConfirm,
+  }) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1E1E24),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white24,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Wuxuu Dhaqan-gelayaa Berri (12:00 AM) ⏳',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Si aad u ilaaliso ballantaada maanta, isbeddelkan wuxuu dhaqan-geli doonaa saqda dhexe ee caawa (12:00 AM). Maanta xadkaagii hore ayaa shaqaynaya.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.white70,
+                    height: 1.5,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  onPressed: () {
+                    AppSoundService.playSelection();
+                    Navigator.pop(ctx);
+                    onConfirm();
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFF59E0B),
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Text(
+                    'Haye, Jadwalee Berri',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextButton(
+                  onPressed: () {
+                    AppSoundService.playClick();
+                    Navigator.pop(ctx);
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white60,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: const Text(
+                    'Iska Daa (Ilaali Xadka)',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -244,15 +454,15 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                             final isBlocked = blockedPackages.contains(
                               app.packageName,
                             );
+                            final pendingChange =
+                                provider.getPendingChangeForApp(app.packageName);
 
                             return ListTile(
-                              leading: app.icon != null
-                                  ? Image.memory(
-                                      app.icon!,
-                                      width: 40,
-                                      height: 40,
-                                    )
-                                  : const Icon(Icons.android, size: 40),
+                              leading: AppIconImage(
+                                icon: app.icon,
+                                packageName: app.packageName,
+                                size: 40,
+                              ),
                               title: Text(
                                 app.name,
                                 style: TextStyle(
@@ -320,6 +530,76 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                                       ),
                                     ),
                                   ],
+                                  if (pendingChange != null) ...[
+                                    const SizedBox(height: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF59E0B)
+                                            .withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: const Color(0xFFF59E0B)
+                                              .withValues(alpha: 0.35),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            pendingChange['action'] == 'unblock'
+                                                ? '⏳ Waa la furayaa 12:00 AM • '
+                                                : '⏳ Berri: ${pendingChange["newLimitMinutes"]} daq • ',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              color: Color(0xFFF59E0B),
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          InkWell(
+                                            onTap: () async {
+                                              AppSoundService.playClick();
+                                              await provider.cancelPendingChange(
+                                                  app.packageName);
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(context)
+                                                    .showSnackBar(
+                                                  const SnackBar(
+                                                    content: Text(
+                                                      'Isbeddelkii berri waa la tirtiray. Xadkaagii ayaa sidiisii u shaqaynaya.',
+                                                    ),
+                                                    backgroundColor:
+                                                        Colors.green,
+                                                    duration:
+                                                        Duration(seconds: 2),
+                                                  ),
+                                                );
+                                              }
+                                            },
+                                            child: const Padding(
+                                              padding: EdgeInsets.symmetric(
+                                                horizontal: 2,
+                                                vertical: 1,
+                                              ),
+                                              child: Text(
+                                                'Ka noqo',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.bold,
+                                                  decoration:
+                                                      TextDecoration.underline,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                               trailing: Switch(
@@ -328,13 +608,21 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                                   context,
                                 ).primaryColor,
                                 onChanged: (value) {
-                                  AppSoundService.playSelection();
-                                  provider.toggleAppBlocked(app.packageName);
+                                  _handleToggleApp(
+                                    context,
+                                    provider,
+                                    app,
+                                    isBlocked,
+                                  );
                                 },
                               ),
                               onTap: () {
-                                AppSoundService.playSelection();
-                                provider.toggleAppBlocked(app.packageName);
+                                _handleToggleApp(
+                                  context,
+                                  provider,
+                                  app,
+                                  isBlocked,
+                                );
                               },
                             );
                           },

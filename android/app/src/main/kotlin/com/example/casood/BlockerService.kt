@@ -9,8 +9,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
@@ -18,12 +20,17 @@ import androidx.core.app.NotificationCompat
 import java.util.Calendar
 
 class BlockerService : Service() {
-    private val handler = Handler(Looper.getMainLooper())
+    // Dedicated background thread for monitoring loop to eliminate main thread lag & UI stutter
+    private var monitoringThread: HandlerThread? = null
+    private var monitoringHandler: Handler? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     private lateinit var usageStatsManager: UsageStatsManager
     private lateinit var powerManager: PowerManager
-    private var blockedPackages = listOf<String>()
+    private lateinit var prefs: SharedPreferences
 
-    // Configurable Hard Budget and Friction intervals
+    // In-memory cached configuration (avoids reading SharedPreferences on every 1-second tick)
+    private var blockedPackages = listOf<String>()
     private var dailyBudgetMillis = 45 * 60 * 1000L      // 45 minutes default
     private var frictionIntervalMillis = 10 * 60 * 1000L // 10 minutes default
     private val appSpecificLimits = mutableMapOf<String, Long>()
@@ -36,7 +43,30 @@ class BlockerService : Service() {
     private var currentSessionStartTime = 0L
     private var frictionTriggeredForSession = false
 
+    // Focus Session enforcement state
+    private var isFocusActive = false
+    private var focusEndTimeMs = 0L
+
+    // Temporary Settings Bypass (System.currentTimeMillis() + 60_000)
+    private var allowSettingsUntilTimestamp = 0L
+
     private var isScreenInteractive = true
+
+    // ── PART 1: Persistent Foreground State Tracker ──
+    private var currentForegroundPackage: String? = null
+    private var currentForegroundClass: String? = null
+    private var lastEventCheckTime: Long = 0L
+
+    // ── PART 2: In-Memory Second-Accuracy Usage Tracker & Sync ──
+    private val todayUsageSecondsMap = mutableMapOf<String, Long>()
+    private var lastFullUsageSyncTime: Long = 0L
+    private var lastOverlayLaunchTime: Long = 0L
+    private val notified80Set = mutableSetOf<String>()
+    private val notified100Set = mutableSetOf<String>()
+
+    private val prefChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        loadConfigFromPrefs(key)
+    }
 
     // Dynamic screen receiver to pause polling completely when screen is off (saves 80%+ battery)
     private val screenReceiver = object : BroadcastReceiver() {
@@ -44,13 +74,14 @@ class BlockerService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
-                    handler.removeCallbacks(checkRunnable)
+                    monitoringHandler?.removeCallbacks(checkRunnable)
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     isScreenInteractive = true
+                    lastEventCheckTime = 0L
                     if (blockedPackages.isNotEmpty()) {
-                        handler.removeCallbacks(checkRunnable)
-                        handler.post(checkRunnable)
+                        monitoringHandler?.removeCallbacks(checkRunnable)
+                        monitoringHandler?.post(checkRunnable)
                     }
                 }
             }
@@ -60,15 +91,29 @@ class BlockerService : Service() {
     // Dynamic receiver for midnight date transition, manual time shifts, and timezone changes
     private val dateChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            // Fresh local calendar day: clear yesterday's temporary passes and reset session state
+            // Fresh local calendar day: clear yesterday's temporary passes, session state, and usage counters
             emergencyPassUntil.clear()
             currentSessionPackage = null
             currentSessionStartTime = 0L
             frictionTriggeredForSession = false
+            allowSettingsUntilTimestamp = 0L
+            todayUsageSecondsMap.clear()
+            lastFullUsageSyncTime = 0L
+            notified80Set.clear()
+            notified100Set.clear()
+            prefs.edit().putLong("allow_settings_until", 0L).apply()
+            sendAlertNotification(
+                id = 999,
+                title = "Maalin Cusub & Xad Cusub 🌄",
+                message = "Maalin cusub baa bilaabatay! Xad cusub ayaa kuu furmay, si xikmad leh u isticmaal."
+            )
 
-            if (blockedPackages.isNotEmpty() && isScreenInteractive) {
-                handler.removeCallbacks(checkRunnable)
-                handler.post(checkRunnable)
+            monitoringHandler?.post {
+                syncTodayUsageFromSystem(System.currentTimeMillis())
+                if (blockedPackages.isNotEmpty() && isScreenInteractive) {
+                    monitoringHandler?.removeCallbacks(checkRunnable)
+                    monitoringHandler?.post(checkRunnable)
+                }
             }
         }
     }
@@ -77,17 +122,23 @@ class BlockerService : Service() {
         override fun run() {
             if (!isScreenInteractive) return
             val nextDelay = checkForegroundApp()
-            handler.postDelayed(this, nextDelay)
+            monitoringHandler?.postDelayed(this, nextDelay)
         }
     }
-
-    private lateinit var prefs: android.content.SharedPreferences
 
     override fun onCreate() {
         super.onCreate()
         usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         isScreenInteractive = powerManager.isInteractive
+
+        // Launch dedicated background thread for monitoring loop
+        monitoringThread = HandlerThread("XakameBlockerThread").apply { start() }
+        monitoringHandler = Handler(monitoringThread!!.looper)
+
+        prefs = getSharedPreferences("xakame_blocker_prefs", Context.MODE_PRIVATE)
+        prefs.registerOnSharedPreferenceChangeListener(prefChangeListener)
+        loadConfigFromPrefs(null)
 
         val screenFilter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -103,31 +154,6 @@ class BlockerService : Service() {
         }
         registerReceiver(dateChangeReceiver, dateFilter)
 
-        prefs = getSharedPreferences("xakame_blocker_prefs", Context.MODE_PRIVATE)
-
-        // Restore saved blocked packages across restarts
-        val saved = prefs.getStringSet("blocked_packages", null)
-        if (saved != null) {
-            blockedPackages = saved.toList()
-        }
-        val savedBudget = prefs.getInt("daily_budget_minutes", 45)
-        dailyBudgetMillis = savedBudget * 60 * 1000L
-
-        val savedFriction = prefs.getInt("friction_minutes", 10)
-        frictionIntervalMillis = savedFriction * 60 * 1000L
-
-        val savedLimitsJson = prefs.getString("app_specific_limits_json", null)
-        if (savedLimitsJson != null) {
-            try {
-                val json = org.json.JSONObject(savedLimitsJson)
-                val keys = json.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    appSpecificLimits[key] = json.getInt(key) * 60 * 1000L
-                }
-            } catch (_: Exception) {}
-        }
-
         createNotificationChannel()
         val notification = NotificationCompat.Builder(this, "blocker_channel")
             .setContentTitle("Xakame Focus Active")
@@ -137,9 +163,12 @@ class BlockerService : Service() {
 
         startForeground(1, notification)
 
-        if (blockedPackages.isNotEmpty() && isScreenInteractive) {
-            handler.removeCallbacks(checkRunnable)
-            handler.post(checkRunnable)
+        monitoringHandler?.post {
+            syncTodayUsageFromSystem(System.currentTimeMillis())
+            if (blockedPackages.isNotEmpty() && isScreenInteractive) {
+                monitoringHandler?.removeCallbacks(checkRunnable)
+                monitoringHandler?.post(checkRunnable)
+            }
         }
     }
 
@@ -174,6 +203,23 @@ class BlockerService : Service() {
             return START_STICKY
         }
 
+        if (action == "ALLOW_SETTINGS_TEMPORARILY") {
+            val seconds = intent.getIntExtra("seconds", 60)
+            allowSettingsUntilTimestamp = System.currentTimeMillis() + (seconds * 1000L)
+            prefs.edit().putLong("allow_settings_until", allowSettingsUntilTimestamp).apply()
+            return START_STICKY
+        }
+
+        if (action == "UPDATE_FOCUS_STATE") {
+            isFocusActive = intent.getBooleanExtra("isFocusActive", false)
+            focusEndTimeMs = intent.getLongExtra("focusEndTimeMs", 0L)
+            prefs.edit()
+                .putBoolean("is_focus_active", isFocusActive)
+                .putLong("focus_end_time_ms", focusEndTimeMs)
+                .apply()
+            return START_STICKY
+        }
+
         val packages = intent?.getStringArrayListExtra("packages")
         val budgetMinutes = intent?.getIntExtra("budgetMinutes", 45) ?: 45
         val frictionMinutes = intent?.getIntExtra("frictionMinutes", 10) ?: 10
@@ -193,39 +239,55 @@ class BlockerService : Service() {
             prefs.edit().putString("app_specific_limits_json", limitsJson.toString()).apply()
         }
 
-        prefs.edit()
+        val editor = prefs.edit()
             .putInt("daily_budget_minutes", budgetMinutes)
             .putInt("friction_minutes", frictionMinutes)
-            .apply()
 
+        if (intent?.hasExtra("isFocusActive") == true) {
+            isFocusActive = intent.getBooleanExtra("isFocusActive", false)
+            focusEndTimeMs = intent.getLongExtra("focusEndTimeMs", 0L)
+            editor.putBoolean("is_focus_active", isFocusActive)
+                .putLong("focus_end_time_ms", focusEndTimeMs)
+        }
+        editor.apply()
+
+        var configChanged = false
         if (packages != null) {
             blockedPackages = packages
             prefs.edit().putStringSet("blocked_packages", packages.toSet()).apply()
-            if (isScreenInteractive) {
-                handler.removeCallbacks(checkRunnable)
-                handler.post(checkRunnable)
-            }
-        } else if (blockedPackages.isNotEmpty() && isScreenInteractive) {
-            handler.removeCallbacks(checkRunnable)
-            handler.post(checkRunnable)
+            configChanged = true
         }
+
+        monitoringHandler?.post {
+            if (configChanged || limitsBundle != null) {
+                syncTodayUsageFromSystem(System.currentTimeMillis())
+            }
+            if (blockedPackages.isNotEmpty() && isScreenInteractive) {
+                monitoringHandler?.removeCallbacks(checkRunnable)
+                monitoringHandler?.post(checkRunnable)
+            }
+        }
+
         return START_STICKY
     }
 
     override fun onDestroy() {
         super.onDestroy()
         try {
+            prefs.unregisterOnSharedPreferenceChangeListener(prefChangeListener)
+        } catch (_: Exception) {}
+        try {
             unregisterReceiver(screenReceiver)
         } catch (_: Exception) {}
         try {
             unregisterReceiver(dateChangeReceiver)
         } catch (_: Exception) {}
-        handler.removeCallbacks(checkRunnable)
+        monitoringHandler?.removeCallbacksAndMessages(null)
+        monitoringThread?.quitSafely()
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        // Ensure BlockerService is resilient and restarts if Xakame is swiped away from Recents
         if (blockedPackages.isNotEmpty()) {
             val restartIntent = Intent(applicationContext, BlockerService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -238,111 +300,443 @@ class BlockerService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun checkForegroundApp(): Long {
-        var pollInterval = 800L // Gentle default interval when non-blocked app or home is active
-        val now = System.currentTimeMillis()
-        val endTime = now
-        val startTime = now - 2000 // Look back 2 seconds
-        val usageEvents = usageStatsManager.queryEvents(startTime, endTime)
-        val event = UsageEvents.Event()
-        var currentForegroundPackage: String? = null
-
-        while (usageEvents.hasNextEvent()) {
-            usageEvents.getNextEvent(event)
-            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
-                currentForegroundPackage = event.packageName
+    /**
+     * Loads/refreshes configuration from SharedPreferences into in-memory variables.
+     * Guarantees zero disk reads on 1-second monitoring loop ticks.
+     */
+    private fun loadConfigFromPrefs(key: String?) {
+        if (key == null || key == "is_focus_active") {
+            isFocusActive = prefs.getBoolean("is_focus_active", false)
+        }
+        if (key == null || key == "focus_end_time_ms") {
+            focusEndTimeMs = prefs.getLong("focus_end_time_ms", 0L)
+        }
+        if (key == null || key == "allow_settings_until") {
+            allowSettingsUntilTimestamp = prefs.getLong("allow_settings_until", 0L)
+        }
+        if (key == null || key == "blocked_packages") {
+            val saved = prefs.getStringSet("blocked_packages", null)
+            if (saved != null) {
+                blockedPackages = saved.toList()
             }
         }
+        if (key == null || key == "daily_budget_minutes") {
+            val savedBudget = prefs.getInt("daily_budget_minutes", 45)
+            dailyBudgetMillis = savedBudget * 60 * 1000L
+        }
+        if (key == null || key == "friction_minutes") {
+            val savedFriction = prefs.getInt("friction_minutes", 10)
+            frictionIntervalMillis = savedFriction * 60 * 1000L
+        }
+        if (key == null || key == "app_specific_limits_json") {
+            val savedLimitsJson = prefs.getString("app_specific_limits_json", null)
+            if (savedLimitsJson != null) {
+                try {
+                    val json = org.json.JSONObject(savedLimitsJson)
+                    val keys = json.keys()
+                    appSpecificLimits.clear()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        appSpecificLimits[k] = json.getInt(k) * 60 * 1000L
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+    }
 
-        if (currentForegroundPackage == null || isCriticalSystemApp(currentForegroundPackage)) return pollInterval
+    /**
+     * Syncs today's authoritative usage from system UsageStatsManager (midnight to now).
+     * Called only once every 30 seconds or upon configuration changes, completely
+     * eliminating 1-second heavy 24-hour disk queries and mobile lag.
+     */
+    private fun syncTodayUsageFromSystem(now: Long) {
+        lastFullUsageSyncTime = now
+        val calendar = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val startOfToday = calendar.timeInMillis
+        try {
+            val allStats = UsageCalculator.calculateAllUsage(usageStatsManager, startOfToday, now)
+            for (pkg in blockedPackages) {
+                val systemMs = allStats[pkg] ?: 0L
+                val systemSec = systemMs / 1000L
+                val inMemSec = todayUsageSecondsMap[pkg] ?: 0L
+                // Retain maximum of system reported and real-time second counter
+                todayUsageSecondsMap[pkg] = maxOf(systemSec, inMemSec)
+            }
+        } catch (_: Exception) {}
+    }
 
-        if (blockedPackages.contains(currentForegroundPackage)) {
-            // Monitored app active: poll every 500ms for snappy friction response
-            pollInterval = 500L
+    /**
+     * Checks if Xakame's Blocking Overlay is currently visible on the screen.
+     */
+    private fun isOverlayVisible(): Boolean {
+        return MainActivity.isMainActivityResumed && MainActivity.isOverlayVisible
+    }
+
+    private fun isIgnoredForegroundEvent(packageName: String): Boolean {
+        return packageName == this.packageName || packageName == "com.android.systemui"
+    }
+
+    private fun launchHardLock(
+        blockedPkg: String,
+        usageMs: Long,
+        isSettings: Boolean = false,
+        isUninstall: Boolean = false
+    ) {
+        val now = System.currentTimeMillis()
+        if (now - lastOverlayLaunchTime < 1000L) return
+        lastOverlayLaunchTime = now
+
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            putExtra("showHardLock", true)
+            putExtra("blockedPackage", blockedPkg)
+            putExtra("todayUsageMs", usageMs)
+            putExtra("isSettingsBlocked", isSettings)
+            putExtra("isUninstallBlocked", isUninstall)
+        }
+        mainHandler.post {
+            try {
+                startActivity(launchIntent)
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun launchFrictionBreath(blockedPkg: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastOverlayLaunchTime < 1000L) return
+        lastOverlayLaunchTime = now
+
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            putExtra("showFrictionBreath", true)
+            putExtra("blockedPackage", blockedPkg)
+        }
+        mainHandler.post {
+            try {
+                startActivity(launchIntent)
+            } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * Core foreground monitoring & continuous rule enforcement tick.
+     * Runs strictly on monitoring background thread every 1000ms.
+     */
+    private fun checkForegroundApp(): Long {
+        val pollInterval = 1000L
+        val now = System.currentTimeMillis()
+
+        // 1. Sync full usage from system once every 30 seconds
+        if (now - lastFullUsageSyncTime >= 30_000L) {
+            syncTodayUsageFromSystem(now)
         }
 
-        // 1. Session tracking for 15-Minute Friction Breath
-        if (currentForegroundPackage == currentSessionPackage) {
-            if (blockedPackages.contains(currentForegroundPackage)) {
+        // 2. Query incremental events (only recent delta since last tick)
+        val startTime = if (currentForegroundPackage == null || lastEventCheckTime == 0L) {
+            now - 60_000L // 60-second fallback lookback only if foreground app is currently unknown
+        } else {
+            maxOf(0L, lastEventCheckTime - 2000L)
+        }
+        lastEventCheckTime = now
+
+        try {
+            val usageEvents = usageStatsManager.queryEvents(startTime, now)
+            val event = UsageEvents.Event()
+
+            while (usageEvents.hasNextEvent()) {
+                usageEvents.getNextEvent(event)
+                if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+                    val pkg = event.packageName
+                    if (!isIgnoredForegroundEvent(pkg)) {
+                        // Update persistent foreground state chronologically
+                        currentForegroundPackage = pkg
+                        currentForegroundClass = event.className
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        // CRITICAL: If no new MOVE_TO_FOREGROUND events were produced, currentForegroundPackage
+        // remains set to the last opened app (e.g., TikTok) to eliminate the sneak-in bug!
+        val fgPkg = currentForegroundPackage
+        val fgCls = currentForegroundClass
+
+        if (fgPkg == null || isCriticalSystemApp(fgPkg)) {
+            return pollInterval
+        }
+
+        val isFocusEnforced = isFocusActive && (focusEndTimeMs <= 0L || now < focusEndTimeMs)
+        val isLimitEnforced = isAnyBlockedAppLimitExceeded()
+        val hasBlockedApps = blockedPackages.isNotEmpty()
+        val isProtectionActive = isFocusEnforced || isLimitEnforced || hasBlockedApps
+
+        // ── Automatic Package Installer / Uninstaller Interception ──
+        if (isUninstallerApp(fgPkg, fgCls)) {
+            if (now < allowSettingsUntilTimestamp) {
+                return pollInterval
+            }
+
+            if (isProtectionActive) {
+                if (!isOverlayVisible()) {
+                    launchHardLock(
+                        blockedPkg = fgPkg,
+                        usageMs = 0L,
+                        isSettings = true,
+                        isUninstall = true
+                    )
+                }
+                return 400L
+            }
+            return pollInterval
+        }
+
+        // ── Surgical Android Settings Sub-Screen Guard ──
+        if (isDangerousSettingsSubScreen(fgPkg, fgCls, now)) {
+            if (now < allowSettingsUntilTimestamp) {
+                return pollInterval
+            }
+
+            if (isProtectionActive) {
+                if (!isOverlayVisible()) {
+                    launchHardLock(
+                        blockedPkg = fgPkg,
+                        usageMs = 0L,
+                        isSettings = true,
+                        isUninstall = false
+                    )
+                }
+                return 400L
+            }
+            return pollInterval
+        }
+
+        // Increment in-memory second counter if currently inside a blocked app
+        if (blockedPackages.contains(fgPkg)) {
+            val currentSec = todayUsageSecondsMap[fgPkg] ?: 0L
+            todayUsageSecondsMap[fgPkg] = currentSec + 1L
+        }
+
+        // 3. Session tracking for 15-Minute Friction Breath
+        if (fgPkg == currentSessionPackage) {
+            if (blockedPackages.contains(fgPkg)) {
                 val sessionElapsed = now - currentSessionStartTime
                 if (sessionElapsed >= frictionIntervalMillis && !frictionTriggeredForSession) {
                     frictionTriggeredForSession = true
-                    val launchIntent = Intent(this, MainActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                        putExtra("showFrictionBreath", true)
-                        putExtra("blockedPackage", currentForegroundPackage)
+                    if (!isOverlayVisible()) {
+                        launchFrictionBreath(fgPkg)
                     }
-                    startActivity(launchIntent)
                     return pollInterval
                 }
             }
         } else {
-            currentSessionPackage = currentForegroundPackage
+            currentSessionPackage = fgPkg
             currentSessionStartTime = now
             frictionTriggeredForSession = false
         }
 
-        // 2. Hard Budget Check (No 3-minute passive loophole)
-        if (blockedPackages.contains(currentForegroundPackage)) {
+        // 4. Continuous Enforcement on Every Tick (Hard Budget & Focus Mode)
+        if (blockedPackages.contains(fgPkg)) {
             // Check if emergency pass is currently active
-            val passExpiry = emergencyPassUntil[currentForegroundPackage] ?: 0L
+            val passExpiry = emergencyPassUntil[fgPkg] ?: 0L
             if (now < passExpiry) {
-                // Emergency pass active, let user continue for allocated minutes
                 return pollInterval
             }
 
-            // Calculate today's elapsed usage from local midnight
-            val calendar = Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, 0)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
+            val usedSeconds = todayUsageSecondsMap[fgPkg] ?: 0L
+            val effectiveLimitMs = appSpecificLimits[fgPkg] ?: dailyBudgetMillis
+            val effectiveLimitSeconds = effectiveLimitMs / 1000L
+
+            // 80% Usage Warning notification
+            val threshold80 = (effectiveLimitSeconds * 0.8).toLong()
+            if (usedSeconds >= threshold80 && usedSeconds < effectiveLimitSeconds && !notified80Set.contains(fgPkg)) {
+                notified80Set.add(fgPkg)
+                val remainingSec = effectiveLimitSeconds - usedSeconds
+                val remainingMin = maxOf(1L, remainingSec / 60L)
+                val appName = getAppLabel(fgPkg)
+                sendAlertNotification(
+                    id = fgPkg.hashCode() + 80,
+                    title = "Digniin: $appName ⏳",
+                    message = "Waxaa kuu haray kaliya $remainingMin daqiiqo oo ah xadkaagii maanta."
+                )
             }
-            val startOfToday = calendar.timeInMillis
 
-            // Authoritative event-based session calculation (strictly bounded within [startOfToday, now])
-            // Eliminates multi-bucket aggregation leakage where yesterday's stats carried over.
-            val todayUsage = UsageCalculator.calculatePackageUsage(
-                usageStatsManager,
-                currentForegroundPackage,
-                startOfToday,
-                now
-            )
+            val isLimitExceeded = usedSeconds >= effectiveLimitSeconds
+            val isFocusEnforced = isFocusActive && (focusEndTimeMs <= 0L || now < focusEndTimeMs)
 
-            val effectiveLimit = appSpecificLimits[currentForegroundPackage] ?: dailyBudgetMillis
-            if (todayUsage >= effectiveLimit) {
-                // Hard Budget exceeded! Trigger Hard Lock Overlay!
-                val launchIntent = Intent(this, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                    putExtra("showHardLock", true)
-                    putExtra("blockedPackage", currentForegroundPackage)
-                    putExtra("todayUsageMs", todayUsage)
+            if (isLimitExceeded) {
+                if (!notified100Set.contains(fgPkg)) {
+                    notified100Set.add(fgPkg)
+                    val appName = getAppLabel(fgPkg)
+                    sendAlertNotification(
+                        id = fgPkg.hashCode() + 100,
+                        title = "Xadkaagii Wuu Dhammaaday 🔒",
+                        message = "$appName maanta waa la xannibay maadaama aad xadkaagii maanta gaartay."
+                    )
                 }
-                startActivity(launchIntent)
+            }
+
+            if (isLimitExceeded || isFocusEnforced) {
+                // User is in a blocked app that has expired or during Focus Mode.
+                // If overlay is not visible, immediately re-display it to prevent sneak-in scrolling!
+                if (!isOverlayVisible()) {
+                    launchHardLock(
+                        blockedPkg = fgPkg,
+                        usageMs = usedSeconds * 1000L,
+                        isSettings = false,
+                        isUninstall = false
+                    )
+                }
             }
         }
 
         return pollInterval
     }
 
+    private fun isUninstallerApp(packageName: String, className: String?): Boolean {
+        val pkg = packageName.lowercase()
+        if (pkg.contains("packageinstaller") || pkg.contains("uninstall")) {
+            return true
+        }
+        if (!className.isNullOrEmpty()) {
+            val cls = className.lowercase()
+            if (cls.contains("uninstalleractivity") ||
+                cls.contains("uninstallappprogress") ||
+                cls.contains("uninstallalert") ||
+                cls.contains("uninstalldialog") ||
+                cls.contains("packageinstaller") ||
+                cls.contains("deletepackage")) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun isDangerousSettingsSubScreen(packageName: String, className: String?, now: Long): Boolean {
+        val pkg = packageName.lowercase()
+        val isSettingsTargetPkg = pkg == "com.android.settings" ||
+                                  pkg == "com.google.android.settings" ||
+                                  pkg == "com.google.android.permissioncontroller" ||
+                                  pkg == "com.android.permissioncontroller" ||
+                                  pkg == "com.miui.permcenter" ||
+                                  pkg == "com.samsung.android.lool"
+        if (!isSettingsTargetPkg) {
+            return false
+        }
+
+        // Dedicated permission controllers are 100% permission manipulation
+        if (pkg == "com.google.android.permissioncontroller" ||
+            pkg == "com.android.permissioncontroller" ||
+            pkg == "com.miui.permcenter") {
+            return true
+        }
+
+        if (className.isNullOrEmpty()) {
+            return true
+        }
+
+        val cls = className.lowercase()
+
+        // Allow ONLY the top-level main settings list / landing page
+        if (isMainSettingsHomepage(cls)) {
+            return false
+        }
+
+        // Any sub-screen, search, or deep-link in Settings (Apps list, Xakame App Info, Appear on top, etc.) is blocked!
+        return true
+    }
+
+    private fun isMainSettingsHomepage(cls: String): Boolean {
+        return cls == "com.android.settings.settings" ||
+               cls == "com.android.settings.homepage.settingshomepageactivity" ||
+               cls.endsWith(".settingshomepageactivity") ||
+               cls.endsWith(".mainsettings") ||
+               cls == "com.google.android.settings.settings"
+    }
+
+    private fun isAnyBlockedAppLimitExceeded(): Boolean {
+        if (blockedPackages.isEmpty()) return false
+        for (pkg in blockedPackages) {
+            val limitMs = appSpecificLimits[pkg] ?: dailyBudgetMillis
+            val limitSec = limitMs / 1000L
+            val usedSec = todayUsageSecondsMap[pkg] ?: 0L
+            if (usedSec >= limitSec) {
+                return true
+            }
+        }
+        return false
+    }
+
     private fun isCriticalSystemApp(packageName: String): Boolean {
         val pkg = packageName.lowercase()
         return pkg.contains("dialer") || pkg.contains("telecom") || pkg.contains("telephony") ||
                pkg.contains("phone") || pkg.contains("emergency") || pkg.contains("sos") ||
-               pkg.contains("safetyhub") || pkg == "com.android.settings" ||
-               pkg == "com.google.android.settings" || pkg == "com.android.systemui" ||
+               pkg.contains("safetyhub") || pkg == "com.android.systemui" ||
                pkg == "com.google.android.gms" || pkg == "com.example.casood"
+    }
+
+    private fun getAppLabel(packageName: String): String {
+        return try {
+            val appInfo = packageManager.getApplicationInfo(packageName, 0)
+            packageManager.getApplicationLabel(appInfo).toString()
+        } catch (_: Exception) {
+            packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+        }
+    }
+
+    private fun sendAlertNotification(id: Int, title: String, message: String) {
+        try {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val openIntent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pendingIntent = android.app.PendingIntent.getActivity(
+                this,
+                id,
+                openIntent,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                } else {
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                }
+            )
+
+            val notification = NotificationCompat.Builder(this, "xakame_alerts")
+                .setContentTitle(title)
+                .setContentText(message)
+                .setSmallIcon(R.mipmap.ic_launcher)
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .build()
+
+            manager.notify(id, notification)
+        } catch (_: Exception) {}
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
+            val serviceChannel = NotificationChannel(
                 "blocker_channel",
                 "Focus Blocker",
                 NotificationManager.IMPORTANCE_LOW
             )
+            val alertsChannel = NotificationChannel(
+                "xakame_alerts",
+                "Xakame Alerts & Reminders",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Xakame app limit and motivation notifications"
+                enableVibration(true)
+            }
             val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
+            manager.createNotificationChannel(serviceChannel)
+            manager.createNotificationChannel(alertsChannel)
         }
     }
 }

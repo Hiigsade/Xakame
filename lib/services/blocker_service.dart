@@ -23,19 +23,28 @@ class BlockerService {
         final args = call.arguments as Map?;
         final packageName = (args?['package'] as String?) ?? '';
         final todayUsageMs = (args?['todayUsageMs'] as num?) ?? 0;
+        final isSettingsBlocked = (args?['isSettingsBlocked'] as bool?) ?? false;
+        final isUninstallBlocked = (args?['isUninstallBlocked'] as bool?) ?? false;
 
         isShowingIntercept = true;
-        await showGeneralDialog(
-          context: currentContext,
-          pageBuilder: (context, a1, a2) => InterceptOverlay(
-            packageName: packageName,
-            todayUsageMs: todayUsageMs,
-          ),
-          barrierDismissible: false,
-          barrierColor: Colors.black.withValues(alpha: 0.95),
-          transitionDuration: const Duration(milliseconds: 300),
-        );
-        isShowingIntercept = false;
+        unawaited(setOverlayVisible(true));
+        try {
+          await showGeneralDialog(
+            context: currentContext,
+            pageBuilder: (context, a1, a2) => InterceptOverlay(
+              packageName: packageName,
+              todayUsageMs: todayUsageMs,
+              isSettingsBlocked: isSettingsBlocked || packageName.contains('settings'),
+              isUninstallBlocked: isUninstallBlocked || packageName.contains('packageinstaller'),
+            ),
+            barrierDismissible: false,
+            barrierColor: Colors.black.withValues(alpha: 0.95),
+            transitionDuration: const Duration(milliseconds: 300),
+          );
+        } finally {
+          isShowingIntercept = false;
+          unawaited(setOverlayVisible(false));
+        }
       } else if (call.method == 'showFrictionBreath') {
         if (isShowingIntercept) return;
 
@@ -43,18 +52,82 @@ class BlockerService {
         final packageName = (args?['package'] as String?) ?? '';
 
         isShowingIntercept = true;
-        await showGeneralDialog(
-          context: currentContext,
-          pageBuilder: (context, a1, a2) => FrictionBreathOverlay(
-            packageName: packageName,
-          ),
-          barrierDismissible: false,
-          barrierColor: Colors.black.withValues(alpha: 0.95),
-          transitionDuration: const Duration(milliseconds: 300),
-        );
-        isShowingIntercept = false;
+        unawaited(setOverlayVisible(true));
+        try {
+          await showGeneralDialog(
+            context: currentContext,
+            pageBuilder: (context, a1, a2) => FrictionBreathOverlay(
+              packageName: packageName,
+            ),
+            barrierDismissible: false,
+            barrierColor: Colors.black.withValues(alpha: 0.95),
+            transitionDuration: const Duration(milliseconds: 300),
+          );
+        } finally {
+          isShowingIntercept = false;
+          unawaited(setOverlayVisible(false));
+        }
       }
     });
+  }
+
+  static Future<void> setOverlayVisible(bool visible) async {
+    try {
+      await platform.invokeMethod('setOverlayVisible', {'visible': visible});
+    } catch (e) {
+      debugPrint('Failed to set overlay visible: ');
+    }
+  }
+
+  static Future<bool> isUninstallProtectionEnabled() async {
+    try {
+      final res = await platform.invokeMethod<bool>('isUninstallProtectionEnabled');
+      return res ?? false;
+    } catch (e) {
+      debugPrint('Failed to check uninstall protection: $e');
+      return false;
+    }
+  }
+
+  static Future<bool?> toggleUninstallProtection({
+    required bool enable,
+    required bool isEnforcementActive,
+  }) async {
+    try {
+      final res = await platform.invokeMethod<bool>('toggleUninstallProtection', {
+        'enable': enable,
+        'isEnforcementActive': isEnforcementActive,
+      });
+      return res;
+    } on PlatformException catch (e) {
+      if (e.code == 'BLOCKED') {
+        rethrow;
+      }
+      debugPrint('Failed to toggle uninstall protection: $e');
+      return null;
+    }
+  }
+
+  static Future<void> allowSettingsTemporarily([int seconds = 60]) async {
+    try {
+      await platform.invokeMethod('allowSettingsTemporarily', {'seconds': seconds});
+    } catch (e) {
+      debugPrint('Failed to set temporary settings bypass: $e');
+    }
+  }
+
+  static Future<void> updateFocusState({
+    required bool isFocusActive,
+    int? focusEndTimeMs,
+  }) async {
+    try {
+      await platform.invokeMethod('updateFocusState', {
+        'isFocusActive': isFocusActive,
+        'focusEndTimeMs': focusEndTimeMs ?? 0,
+      });
+    } catch (e) {
+      debugPrint('Failed to update focus state in native: $e');
+    }
   }
 
   static Future<void> grantEmergencyPass(String packageName, int minutes) async {
@@ -108,6 +181,7 @@ class BlockerService {
 
   static Future<void> requestIgnoreBatteryOptimizations() async {
     try {
+      await allowSettingsTemporarily(60);
       await platform.invokeMethod('requestIgnoreBatteryOptimizations');
     } catch (e) {
       debugPrint('Failed to request ignore battery optimizations: $e');
@@ -116,6 +190,7 @@ class BlockerService {
 
   static Future<void> openAutoStartSettings() async {
     try {
+      await allowSettingsTemporarily(60);
       await platform.invokeMethod('openAutoStartSettings');
     } catch (e) {
       debugPrint('Failed to open auto start settings: $e');
@@ -183,6 +258,8 @@ class BlockerService {
         'budgetMinutes': provider.dailyAppBudgetMinutes,
         'frictionMinutes': provider.frictionBreathMinutes,
         'appLimits': provider.appLimits,
+        'isFocusActive': provider.isFocusActive,
+        'focusEndTimeMs': provider.storage.focusSessionEndTime ?? 0,
       });
     } catch (e) {
       debugPrint('Failed to start native monitoring: $e');
@@ -296,6 +373,7 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
                 icon: Icons.pie_chart_outline_rounded,
                 isGranted: _usageGranted,
                 onTap: () async {
+                  await BlockerService.allowSettingsTemporarily(60);
                   await UsageStats.grantUsagePermission();
                   _checkStatus();
                 },
@@ -307,6 +385,7 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
                 icon: Icons.layers_outlined,
                 isGranted: _overlayGranted,
                 onTap: () async {
+                  await BlockerService.allowSettingsTemporarily(60);
                   await Permission.systemAlertWindow.request();
                   _checkStatus();
                 },
@@ -379,6 +458,7 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
                           style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                         onPressed: () async {
+                          await BlockerService.allowSettingsTemporarily(60);
                           await openAppSettings();
                           _checkStatus();
                         },

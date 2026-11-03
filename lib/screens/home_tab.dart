@@ -7,6 +7,7 @@ import '../theme/xakame_theme.dart';
 import '../utils/screen_time_helper.dart';
 import '../utils/time_utils.dart';
 import '../widgets/shared_widgets.dart';
+import '../widgets/app_icon_image.dart';
 
 class HomeTab extends StatefulWidget {
   final VoidCallback onNavigateToInsights;
@@ -56,6 +57,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       if (!mounted) return;
 
       final provider = context.read<AppProvider>();
+      await provider.applyPendingAppChangesIfDue();
       final appsCache = await provider.getApps();
       final appMap = {for (var a in appsCache) a.packageName: a};
 
@@ -313,13 +315,11 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         child: Row(
           children: [
-            if (app.icon != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.memory(app.icon!, width: 34, height: 34),
-              )
-            else
-              const Icon(Icons.android, color: Colors.white54, size: 34),
+            AppIconImage(
+              icon: app.icon,
+              packageName: app.packageName,
+              size: 34,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -443,13 +443,11 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                                 child: Row(
                                   children: [
-                                    if (app.icon != null)
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Image.memory(app.icon!, width: 34, height: 34),
-                                      )
-                                    else
-                                      const Icon(Icons.android, color: Colors.white54, size: 34),
+                                    AppIconImage(
+                                      icon: app.icon,
+                                      packageName: app.packageName,
+                                      size: 34,
+                                    ),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(

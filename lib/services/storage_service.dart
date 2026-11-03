@@ -155,6 +155,137 @@ class StorageService {
     await _prefs.remove(_keySessions);
   }
 
+  int get todayFocusMinutes {
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    return getSessions()
+        .where((s) => s.completed && s.startTime.isAfter(todayStart))
+        .fold(0, (sum, s) => sum + s.durationMinutes);
+  }
+
+  // ── Focus Session State ──
+  static const _keyFocusSessionEndTime = 'focusSessionEndTime';
+
+  int? get focusSessionEndTime => _prefs.getInt(_keyFocusSessionEndTime);
+
+  Future<void> setFocusSessionEndTime(int? epochMs) async {
+    if (epochMs == null) {
+      await _prefs.remove(_keyFocusSessionEndTime);
+    } else {
+      await _prefs.setInt(_keyFocusSessionEndTime, epochMs);
+    }
+  }
+
+  bool get isFocusActive {
+    final end = focusSessionEndTime;
+    if (end == null) return false;
+    return DateTime.now().millisecondsSinceEpoch < end;
+  }
+
+  // ── Tomorrow Effect (Pending Midnight App Changes) ──
+  static const _keyPendingAppChanges = 'pending_app_changes';
+
+  static int getNextMidnightTimestamp([DateTime? fromTime]) {
+    final now = fromTime ?? DateTime.now();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    return nextMidnight.millisecondsSinceEpoch;
+  }
+
+  Map<String, Map<String, dynamic>> getPendingAppChanges() {
+    final raw = _prefs.getString(_keyPendingAppChanges);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map(
+        (k, v) => MapEntry(k, Map<String, dynamic>.from(v as Map)),
+      );
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Map<String, dynamic>? getPendingChangeForApp(String packageName) {
+    return getPendingAppChanges()[packageName];
+  }
+
+  Future<void> setPendingAppChange(
+    String packageName,
+    Map<String, dynamic> change,
+  ) async {
+    final map = getPendingAppChanges();
+    map[packageName] = change;
+    await _prefs.setString(_keyPendingAppChanges, jsonEncode(map));
+  }
+
+  Future<void> removePendingAppChange(String packageName) async {
+    final map = getPendingAppChanges();
+    if (map.containsKey(packageName)) {
+      map.remove(packageName);
+      await _prefs.setString(_keyPendingAppChanges, jsonEncode(map));
+    }
+  }
+
+  Future<void> clearPendingAppChanges() async {
+    await _prefs.remove(_keyPendingAppChanges);
+  }
+
+  Future<bool> applyPendingAppChangesIfDue([DateTime? currentTime]) async {
+    final pending = getPendingAppChanges();
+    if (pending.isEmpty) return false;
+
+    final now = (currentTime ?? DateTime.now()).millisecondsSinceEpoch;
+    bool hasChanged = false;
+    final List<String> currentBlocked = List.from(blockedApps);
+    final Map<String, int> currentLimits = getAppLimits();
+    final List<String> resolvedPackages = [];
+
+    for (final entry in pending.entries) {
+      final pkg = entry.key;
+      final change = entry.value;
+      final effectiveTimestamp =
+          (change['effectiveTimestamp'] as num?)?.toInt() ?? 0;
+
+      if (now >= effectiveTimestamp) {
+        final action = change['action'] as String?;
+        if (action == 'unblock') {
+          currentBlocked.remove(pkg);
+          hasChanged = true;
+        } else if (action == 'increase_limit') {
+          final newLimit = (change['newLimitMinutes'] as num?)?.toInt();
+          if (newLimit != null) {
+            currentLimits[pkg] = newLimit;
+            hasChanged = true;
+          }
+        }
+        resolvedPackages.add(pkg);
+      }
+    }
+
+    if (resolvedPackages.isNotEmpty) {
+      for (final pkg in resolvedPackages) {
+        pending.remove(pkg);
+      }
+      await _prefs.setString(_keyPendingAppChanges, jsonEncode(pending));
+    }
+
+    if (hasChanged) {
+      await _prefs.setStringList(_keyBlockedApps, currentBlocked);
+      await _prefs.setString(
+        _keyIndividualAppLimits,
+        jsonEncode(currentLimits),
+      );
+    }
+
+    return hasChanged;
+  }
+
+  // ── First-Time Focus Explainer ──
+  static const _keyHasSeenFocusExplainer = 'has_seen_focus_explainer';
+  bool get hasSeenFocusExplainer =>
+      _prefs.getBool(_keyHasSeenFocusExplainer) ?? false;
+  Future<void> setHasSeenFocusExplainer(bool value) =>
+      _prefs.setBool(_keyHasSeenFocusExplainer, value);
+
   // ── Reset Everything ──
   Future<void> resetAll() async {
     await _prefs.clear();

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,6 +6,7 @@ import '../providers/app_provider.dart';
 import '../services/blocker_service.dart';
 import '../theme/xakame_theme.dart';
 import '../widgets/shared_widgets.dart';
+import '../widgets/app_icon_image.dart';
 import 'app_selection_screen.dart';
 import 'welcome_screen.dart';
 import 'debug_screen.dart';
@@ -17,10 +19,72 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObserver {
   int _debugTapCount = 0;
   DateTime? _lastTapTime;
   bool _advancedExpanded = false;
+  bool _uninstallProtectionActive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkUninstallProtection();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkUninstallProtection();
+    }
+  }
+
+  Future<void> _checkUninstallProtection() async {
+    final active = await BlockerService.isUninstallProtectionEnabled();
+    if (mounted) {
+      setState(() => _uninstallProtectionActive = active);
+    }
+  }
+
+  Future<void> _handleToggleUninstallProtection(AppProvider provider, bool value) async {
+    final isEnforcementActive = provider.isFocusActive;
+
+    if (!value && isEnforcementActive) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ma damin kartid ilaalinta inta xadkaagu xiran yahay!'),
+          backgroundColor: XakameTheme.red,
+          duration: Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+
+    try {
+      await BlockerService.toggleUninstallProtection(
+        enable: value,
+        isEnforcementActive: isEnforcementActive,
+      );
+      await _checkUninstallProtection();
+    } on PlatformException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message ?? 'Ma damin kartid ilaalinta inta xadkaagu xiran yahay!'),
+            backgroundColor: XakameTheme.red,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+        await _checkUninstallProtection();
+      }
+    }
+  }
 
   void _handleVersionTap() {
     final now = DateTime.now();
@@ -104,17 +168,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (appInfo?.icon != null) ...[
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(4),
-                                  child: Image.memory(
-                                    appInfo!.icon!,
-                                    width: 16,
-                                    height: 16,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                              ],
+                              AppIconImage(
+                                icon: appInfo?.icon,
+                                packageName: pkg,
+                                size: 16,
+                                borderRadius: 4,
+                              ),
+                              const SizedBox(width: 6),
                               Text(
                                 displayName,
                                 style: const TextStyle(
@@ -260,6 +320,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.04),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: _uninstallProtectionActive
+                                ? XakameTheme.green.withValues(alpha: 0.3)
+                                : Colors.white10,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: _uninstallProtectionActive
+                                    ? XakameTheme.green.withValues(alpha: 0.15)
+                                    : Colors.white.withValues(alpha: 0.05),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                Icons.shield_rounded,
+                                size: 20,
+                                color: _uninstallProtectionActive ? XakameTheme.green : Colors.white38,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: const [
+                                  Text(
+                                    'Ilaalinta Tirtiridda App-ka (Uninstall Lock)',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  SizedBox(height: 2),
+                                  Text(
+                                    'Ka hortag in Xakame la tirtiro marka xadkaagu dhammaado.',
+                                    style: TextStyle(color: Colors.white54, fontSize: 11),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: _uninstallProtectionActive,
+                              activeThumbColor: XakameTheme.green,
+                              onChanged: (v) => _handleToggleUninstallProtection(provider, v),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),

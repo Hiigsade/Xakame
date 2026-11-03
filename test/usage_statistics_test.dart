@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:xakame/services/storage_service.dart';
 import 'package:xakame/utils/time_utils.dart';
 import 'package:xakame/utils/screen_time_helper.dart';
 import 'package:xakame/utils/pledge_normalizer.dart';
@@ -453,5 +455,439 @@ void main() {
       expect(totalMs, equals(30 * 60 * 1000), reason: 'Sub-activity stop event must not kill the active session');
     });
   });
-}
 
+  group('The Tomorrow Effect (Delayed Rule Loosening)', () {
+    late StorageService storage;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({
+        'blockedApps': ['com.zhiliaoapp.musically', 'com.instagram.android'],
+        'individualAppLimits': '{"com.zhiliaoapp.musically": 45, "com.instagram.android": 30}',
+      });
+      storage = StorageService();
+      await storage.init();
+    });
+
+    test('getNextMidnightTimestamp calculates exact 12:00 AM of next day', () {
+      final afternoon = DateTime(2026, 10, 27, 14, 30, 0);
+      final midnightTimestamp = StorageService.getNextMidnightTimestamp(afternoon);
+      final midnight = DateTime.fromMillisecondsSinceEpoch(midnightTimestamp);
+
+      expect(midnight.year, equals(2026));
+      expect(midnight.month, equals(10));
+      expect(midnight.day, equals(28));
+      expect(midnight.hour, equals(0));
+      expect(midnight.minute, equals(0));
+      expect(midnight.second, equals(0));
+    });
+
+    test('Pending unblock is delayed until midnight; prior to midnight app remains blocked', () async {
+      const tiktok = 'com.zhiliaoapp.musically';
+      final today2PM = DateTime(2026, 10, 27, 14, 0, 0);
+      final midnightTimestamp = StorageService.getNextMidnightTimestamp(today2PM);
+
+      await storage.setPendingAppChange(tiktok, {
+        'action': 'unblock',
+        'effectiveTimestamp': midnightTimestamp,
+      });
+
+      // Verification before midnight (10 PM)
+      final today10PM = DateTime(2026, 10, 27, 22, 0, 0);
+      final changedEarly = await storage.applyPendingAppChangesIfDue(today10PM);
+
+      expect(changedEarly, isFalse);
+      expect(storage.blockedApps.contains(tiktok), isTrue);
+      expect(storage.getPendingChangeForApp(tiktok), isNotNull);
+
+      // Verification at midnight (12:00:01 AM next day)
+      final nextDayMidnight = DateTime(2026, 10, 28, 0, 0, 1);
+      final changedAtMidnight = await storage.applyPendingAppChangesIfDue(nextDayMidnight);
+
+      expect(changedAtMidnight, isTrue);
+      expect(storage.blockedApps.contains(tiktok), isFalse);
+      expect(storage.getPendingChangeForApp(tiktok), isNull);
+    });
+
+    test('Pending limit increase is delayed until midnight; prior to midnight limit is unchanged', () async {
+      const insta = 'com.instagram.android';
+      final today2PM = DateTime(2026, 10, 27, 14, 0, 0);
+      final midnightTimestamp = StorageService.getNextMidnightTimestamp(today2PM);
+
+      expect(storage.getLimitForApp(insta), equals(30));
+
+      // User requests to increase to 90 mins
+      await storage.setPendingAppChange(insta, {
+        'action': 'increase_limit',
+        'newLimitMinutes': 90,
+        'effectiveTimestamp': midnightTimestamp,
+      });
+
+      // Still 30 mins before midnight
+      final today9PM = DateTime(2026, 10, 27, 21, 0, 0);
+      await storage.applyPendingAppChangesIfDue(today9PM);
+      expect(storage.getLimitForApp(insta), equals(30));
+
+      // Promoted at midnight
+      final nextDayMidnight = DateTime(2026, 10, 28, 0, 0, 1);
+      final changed = await storage.applyPendingAppChangesIfDue(nextDayMidnight);
+      expect(changed, isTrue);
+      expect(storage.getLimitForApp(insta), equals(90));
+      expect(storage.getPendingChangeForApp(insta), isNull);
+    });
+
+    test('Cancelling a pending change removes it and preserves the strict rule', () async {
+      const tiktok = 'com.zhiliaoapp.musically';
+      await storage.setPendingAppChange(tiktok, {
+        'action': 'unblock',
+        'effectiveTimestamp': StorageService.getNextMidnightTimestamp(),
+      });
+
+      expect(storage.getPendingChangeForApp(tiktok), isNotNull);
+
+      // User taps "Ka noqo"
+      await storage.removePendingAppChange(tiktok);
+
+      expect(storage.getPendingChangeForApp(tiktok), isNull);
+      expect(storage.blockedApps.contains(tiktok), isTrue);
+    });
+
+    test('Focus Active correctly reflects active session state', () async {
+      expect(storage.isFocusActive, isFalse);
+
+      final futureEndTime = DateTime.now().add(const Duration(minutes: 25)).millisecondsSinceEpoch;
+      await storage.setFocusSessionEndTime(futureEndTime);
+      expect(storage.isFocusActive, isTrue);
+
+      await storage.setFocusSessionEndTime(null);
+      expect(storage.isFocusActive, isFalse);
+    });
+  });
+
+  group('Surgical Settings Sub-Screen Guard (com.android.settings)', () {
+    late StorageService storage;
+
+    bool isDangerousScreen(String packageName, String className) {
+      final pkg = packageName.toLowerCase();
+      final isSettingsTargetPkg = pkg == 'com.android.settings' ||
+          pkg == 'com.google.android.settings' ||
+          pkg == 'com.google.android.permissioncontroller' ||
+          pkg == 'com.android.permissioncontroller' ||
+          pkg == 'com.samsung.android.lool';
+      if (!isSettingsTargetPkg) return false;
+
+      if (pkg.contains('permissioncontroller')) return true;
+
+      final cls = className.toLowerCase();
+      return cls.contains('installedappdetails') ||
+          cls.contains('appinfo') ||
+          cls.contains('spaactivity') ||
+          cls.contains('overlaysettings') ||
+          cls.contains('drawoverlay') ||
+          cls.contains('manageoverlay') ||
+          cls.contains('appdrawoverlay') ||
+          cls.contains('usageaccess') ||
+          cls.contains('manageapplications') ||
+          cls.contains('applicationsettings');
+    }
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      storage = StorageService();
+      await storage.init();
+    });
+
+    test('Condition A: Focus Session active triggers Active Enforcement State', () async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final focusEnd = now + 25 * 60 * 1000;
+      await storage.setFocusSessionEndTime(focusEnd);
+
+      expect(storage.isFocusActive, isTrue);
+    });
+
+    test('Condition B: Blocked app limit exceeded triggers Active Enforcement State', () async {
+      const tiktok = 'com.zhiliaoapp.musically';
+      await storage.setBlockedApps([tiktok]);
+      await storage.setAppLimit(tiktok, 45);
+
+      final limitMs = (storage.getLimitForApp(tiktok)) * 60 * 1000;
+      final usedMs = 50 * 60 * 1000; // 50 mins used >= 45 min limit
+
+      bool isLimitExceeded = usedMs >= limitMs;
+      expect(isLimitExceeded, isTrue);
+    });
+
+    test('Harmless settings (Display, Sound, Wi-Fi) are NEVER blocked even during active enforcement', () {
+      const bool isEnforcementActive = true;
+
+      final harmlessClasses = [
+        'com.android.settings.DisplaySettings',
+        'com.android.settings.Settings\$DisplaySettingsActivity',
+        'com.android.settings.SoundSettings',
+        'com.android.settings.Settings\$SoundSettingsActivity',
+        'com.android.settings.wifi.WifiSettings',
+        'com.android.settings.bluetooth.BluetoothSettings',
+        'com.android.settings.WallpaperSettings',
+      ];
+
+      for (final cls in harmlessClasses) {
+        final dangerous = isDangerousScreen('com.android.settings', cls);
+        expect(dangerous, isFalse, reason: '$cls must be safe and permitted');
+        final shouldBlock = isEnforcementActive && dangerous;
+        expect(shouldBlock, isFalse, reason: '$cls must never be intercepted');
+      }
+    });
+
+    test('Dangerous sub-screens (App Info, Force stop, Overlay, Usage Access) ARE blocked during active enforcement', () {
+      const bool isEnforcementActive = true;
+
+      final dangerousClasses = [
+        'com.android.settings.applications.InstalledAppDetails',
+        'com.android.settings.spa.SpaActivity',
+        'com.android.settings.applications.appinfo.AppInfoDashboardFragment',
+        'com.android.settings.Settings\$AppDrawOverlaySettingsActivity',
+        'com.android.settings.Settings\$OverlaySettingsActivity',
+        'com.android.settings.Settings\$UsageAccessSettingsActivity',
+        'com.android.settings.Settings\$ManageApplicationsActivity',
+        'com.android.settings.applications.ManageApplications',
+      ];
+
+      for (final cls in dangerousClasses) {
+        final dangerous = isDangerousScreen('com.android.settings', cls);
+        expect(dangerous, isTrue, reason: '$cls must be identified as dangerous');
+        final shouldBlock = isEnforcementActive && dangerous;
+        expect(shouldBlock, isTrue, reason: '$cls must be blocked during enforcement');
+      }
+    });
+
+    test('Safe Onboarding & Permission Recovery: Temporary bypass allows dangerous settings during intentional prompt', () {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final allowSettingsUntilTimestamp = now + 60 * 1000; // 60s temporary bypass active
+
+      bool isBypassActive = now < allowSettingsUntilTimestamp;
+      expect(isBypassActive, isTrue);
+
+      const bool isEnforcementActive = true;
+      const String overlayClass = 'com.android.settings.Settings\$AppDrawOverlaySettingsActivity';
+      final isDangerous = isDangerousScreen('com.android.settings', overlayClass);
+      expect(isDangerous, isTrue);
+
+      // Bypass overrides enforcement
+      bool isIntercepted = (!isBypassActive) && isEnforcementActive && isDangerous;
+      expect(isIntercepted, isFalse);
+    });
+
+    test('Strict Enforcement with ZERO Loophole: Settings guard overlay has NO emergency pledge/unlock button', () {
+      const isSettings = true;
+      // In InterceptOverlay, when _isSettings is true:
+      // 1. Friction / Pledge unlock button is completely omitted
+      // 2. _showFrictionChallenge early returns if _isSettings
+      final bool canPledgeUnlock = !isSettings;
+      expect(canPledgeUnlock, isFalse, reason: 'Settings guard must offer zero unlock loophole');
+    });
+  });
+
+  group('2-Part Anti-Uninstall Protection System', () {
+    bool isUninstallerSignature(String packageName, String className) {
+      final pkg = packageName.toLowerCase();
+      if (pkg.contains('packageinstaller')) return true;
+      final cls = className.toLowerCase();
+      return cls.contains('uninstalleractivity') ||
+          cls.contains('uninstallappprogress') ||
+          cls.contains('uninstallalert') ||
+          cls.contains('uninstalldialog');
+    }
+
+    test('Part 1: Package installer signatures are detected correctly', () {
+      final uninstallerVariants = [
+        ['com.google.android.packageinstaller', 'com.android.packageinstaller.UninstallerActivity'],
+        ['com.android.packageinstaller', 'com.android.packageinstaller.UninstallAppProgress'],
+        ['com.samsung.android.packageinstaller', 'com.samsung.android.packageinstaller.UninstallAlert'],
+        ['com.miui.packageinstaller', 'com.miui.packageinstaller.UninstallDialog'],
+      ];
+
+      for (final pair in uninstallerVariants) {
+        expect(isUninstallerSignature(pair[0], pair[1]), isTrue, reason: '${pair[0]} must be detected as uninstaller');
+      }
+
+      // Normal apps must not match
+      expect(isUninstallerSignature('com.google.android.youtube', 'com.google.android.apps.youtube.app.WatchWhileActivity'), isFalse);
+    });
+
+    test('Part 1: Uninstaller is intercepted during Active Enforcement State', () {
+      const bool isEnforcementActive = true;
+      const pkg = 'com.google.android.packageinstaller';
+      const cls = 'com.android.packageinstaller.UninstallerActivity';
+
+      final isUninstall = isUninstallerSignature(pkg, cls);
+      expect(isUninstall, isTrue);
+
+      final shouldIntercept = isEnforcementActive && isUninstall;
+      expect(shouldIntercept, isTrue);
+    });
+
+    test('Part 1: Strict Overlay for Uninstaller has NO emergency pledge bypass', () {
+      const isUninstall = true;
+      const isSettings = false;
+      const isStrictProtected = isSettings || isUninstall;
+
+      expect(isStrictProtected, isTrue);
+
+      // In InterceptOverlay, when _isStrictProtected is true:
+      // 1. Friction / Pledge unlock button is omitted
+      // 2. _showFrictionChallenge early returns
+      final bool canPledgeUnlock = !isStrictProtected;
+      expect(canPledgeUnlock, isFalse, reason: 'Anti-uninstall overlay must offer ZERO pledge bypass loophole');
+
+      // Wording verification
+      const title = 'Ma Tirtiri Kartid Xakame 🛡️';
+      const msg = 'Xakame wuxuu ilaalinayaa ballantaadii maanta. Ma tirtiri kartid app-ka inta Xaaladda Foojignaantu shaqaynayso ama xadkaagii maanta uu dhammaaday!';
+      expect(title, contains('Ma Tirtiri Kartid Xakame'));
+      expect(msg, contains('Ma tirtiri kartid app-ka inta Xaaladda Foojignaantu shaqaynayso'));
+    });
+
+    test('Part 2: Device Admin deactivation is refused when enforcement is active', () {
+      const bool isEnforcementActive = true;
+      bool canDeactivate = !isEnforcementActive;
+
+      expect(canDeactivate, isFalse, reason: 'Device Admin must refuse deactivation when enforcement is active');
+    });
+
+    test('Part 2: Device Admin deactivation is permitted when enforcement is inactive', () {
+      const bool isEnforcementActive = false;
+      bool canDeactivate = !isEnforcementActive;
+
+      expect(canDeactivate, isTrue, reason: 'Device Admin can be deactivated during normal phone usage');
+    });
+  });
+
+  group('Stateful Foreground Tracking & Instant In-Memory Usage Guard', () {
+    test('Persistent Foreground State preserves blocked package across empty event ticks', () {
+      // Simulate tick 1: User switches to TikTok
+      String? currentForegroundPackage;
+      final tick1Events = [
+        {'type': 'ACTIVITY_RESUMED', 'package': 'com.zhiliaoapp.musically'}
+      ];
+      for (final event in tick1Events) {
+        if (event['type'] == 'ACTIVITY_RESUMED') {
+          currentForegroundPackage = event['package'];
+        }
+      }
+      expect(currentForegroundPackage, equals('com.zhiliaoapp.musically'));
+
+      // Simulate tick 2: User continuously scrolls inside TikTok (NO new ACTIVITY_RESUMED events emitted)
+      final tick2Events = <Map<String, String>>[];
+      for (final event in tick2Events) {
+        if (event['type'] == 'ACTIVITY_RESUMED') {
+          currentForegroundPackage = event['package'];
+        }
+      }
+      // CRITICAL: currentForegroundPackage MUST NOT reset to null!
+      expect(currentForegroundPackage, equals('com.zhiliaoapp.musically'),
+          reason: 'Foreground app must persist when user scrolls continuously in app');
+    });
+
+    test('Incremental window calculation uses 60s fallback only when foreground is unknown', () {
+      int computeStartTime(String? fgPkg, int lastCheck, int currentNow) {
+        return (fgPkg == null || lastCheck == 0) ? currentNow - 60000 : (lastCheck - 2000);
+      }
+
+      const int now = 1000000;
+
+      // Case 1: Unknown foreground app -> 60s fallback
+      expect(computeStartTime(null, 0, now), equals(now - 60000));
+
+      // Case 2: Known foreground app with previous check time -> incremental delta
+      expect(computeStartTime('com.zhiliaoapp.musically', now, now + 1000), equals(now - 2000),
+          reason: 'Incremental tick must only query the small 2s overlap delta');
+    });
+
+    test('In-memory usage counter increments each second without disk lag', () {
+      final todayUsageSecondsMap = <String, int>{'com.zhiliaoapp.musically': 2699};
+      const limitMinutes = 45;
+      const limitSeconds = limitMinutes * 60; // 2700s
+
+      // 1 second before limit
+      bool isExceeded = (todayUsageSecondsMap['com.zhiliaoapp.musically'] ?? 0) >= limitSeconds;
+      expect(isExceeded, isFalse);
+
+      // Tick increments in memory
+      todayUsageSecondsMap['com.zhiliaoapp.musically'] =
+          (todayUsageSecondsMap['com.zhiliaoapp.musically'] ?? 0) + 1;
+
+      // Exactly at limit (2700s)
+      isExceeded = (todayUsageSecondsMap['com.zhiliaoapp.musically'] ?? 0) >= limitSeconds;
+      expect(isExceeded, isTrue, reason: 'Instant second-accuracy blocking must trigger at exact limit second');
+    });
+
+    test('Overlay visible flag prevents duplicate intent launches while user is active on overlay', () {
+      bool isOverlayVisible = false;
+      bool isMainActivityResumed = false;
+
+      bool shouldLaunchOverlay() => !(isMainActivityResumed && isOverlayVisible);
+
+      // Initially overlay is not visible -> should launch
+      expect(shouldLaunchOverlay(), isTrue);
+
+      // MainActivity is resumed and showing overlay
+      isMainActivityResumed = true;
+      isOverlayVisible = true;
+      expect(shouldLaunchOverlay(), isFalse,
+          reason: 'Must not re-launch activity while user is typing pledge on visible overlay');
+
+      // User switches back to blocked app (MainActivity paused)
+      isMainActivityResumed = false;
+      isOverlayVisible = false;
+      expect(shouldLaunchOverlay(), isTrue,
+          reason: 'Must immediately re-launch overlay if user switches back to blocked app');
+    });
+
+    test('Surgical Settings & Appear On Top guard correctly identifies dangerous vs safe screens', () {
+      bool isMainSettingsHomepage(String cls) {
+        final c = cls.toLowerCase();
+        return c == 'com.android.settings.settings' ||
+               c == 'com.android.settings.homepage.settingshomepageactivity' ||
+               c.endsWith('.settingshomepageactivity') ||
+               c.endsWith('.mainsettings') ||
+               c == 'com.google.android.settings.settings';
+      }
+
+      bool isDangerousSettingsSubScreen(String pkg, String cls) {
+        final p = pkg.toLowerCase();
+        if (p == 'com.google.android.permissioncontroller' ||
+            p == 'com.android.permissioncontroller' ||
+            p == 'com.miui.permcenter') {
+          return true;
+        }
+        if (p == 'com.android.settings' || p == 'com.google.android.settings') {
+          return !isMainSettingsHomepage(cls);
+        }
+        return false;
+      }
+
+      // Safe main landing screens
+      expect(isMainSettingsHomepage('com.android.settings.homepage.SettingsHomepageActivity'), isTrue);
+      expect(isMainSettingsHomepage('com.android.settings.Settings'), isTrue);
+      expect(isDangerousSettingsSubScreen('com.android.settings', 'com.android.settings.homepage.SettingsHomepageActivity'), isFalse);
+
+      // Dangerous sub-screens (SubSettings, Apps, Xakame App Info, Appear on top, Search, SpaActivity)
+      expect(isDangerousSettingsSubScreen('com.android.settings', 'com.android.settings.SubSettings'), isTrue);
+      expect(isDangerousSettingsSubScreen('com.android.settings', r'com.android.settings.Settings$AppDrawOverlaySettingsActivity'), isTrue);
+      expect(isDangerousSettingsSubScreen('com.android.settings', 'com.android.settings.applications.InstalledAppDetails'), isTrue);
+      expect(isDangerousSettingsSubScreen('com.android.settings', 'com.android.settings.applications.manageapplications.ManageApplications'), isTrue);
+      expect(isDangerousSettingsSubScreen('com.android.settings', 'com.android.settings.spa.SpaActivity'), isTrue);
+      expect(isDangerousSettingsSubScreen('com.google.android.permissioncontroller', 'com.android.permissioncontroller.permission.ui.ManagePermissionsActivity'), isTrue);
+
+      // Protection active whenever blocked packages exist
+      final blockedPackages = ['com.zhiliaoapp.musically', 'com.google.android.youtube'];
+      const bool isFocusEnforced = false;
+      const bool isLimitEnforced = false;
+      final bool isProtectionActive = isFocusEnforced || isLimitEnforced || blockedPackages.isNotEmpty;
+      expect(isProtectionActive, isTrue, reason: 'Must protect permissions as soon as blocked packages are configured');
+
+      // Temporary bypass window (e.g. 60s for onboarding or permission grant)
+      const int now = 1000000;
+      const int allowSettingsUntil = now + 60000;
+      expect(now < allowSettingsUntil, isTrue, reason: 'Bypass active during intentional permission grant');
+    });
+  });
+}

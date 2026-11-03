@@ -12,6 +12,7 @@ import '../theme/xakame_theme.dart';
 import '../utils/screen_time_helper.dart';
 import '../utils/time_utils.dart';
 import '../widgets/shared_widgets.dart';
+import '../widgets/app_icon_image.dart';
 
 class AppUsageData {
   final String packageName;
@@ -80,6 +81,9 @@ class _InsightsScreenState extends State<InsightsScreen>
       }
 
       // 1. Fetch 7-Day Bar Chart Daily Breakdown
+      if (mounted) {
+        await context.read<AppProvider>().applyPendingAppChangesIfDue();
+      }
       // Calculates each of the 7 days (including today) using exact, non-overlapping session accounting.
       final breakdown = await ScreenTimeHelper.getWeeklyDailyBreakdown(days: 7);
 
@@ -816,17 +820,11 @@ class _InsightsScreenState extends State<InsightsScreen>
           children: [
             Row(
               children: [
-                if (app.icon != null)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.memory(
-                      app.icon,
-                      width: 36,
-                      height: 36,
-                    ),
-                  )
-                else
-                  const Icon(Icons.android, color: Colors.white54, size: 36),
+                AppIconImage(
+                  icon: app.icon,
+                  packageName: app.packageName,
+                  size: 36,
+                ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(

@@ -1,5 +1,6 @@
 package com.example.casood
 
+import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -15,11 +16,32 @@ class MainActivity: FlutterActivity() {
     private val CHANNEL = "com.casood.blocker"
     private var methodChannel: MethodChannel? = null
 
+    companion object {
+        @Volatile var isMainActivityResumed = false
+        @Volatile var isOverlayVisible = false
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isMainActivityResumed = true
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isMainActivityResumed = false
+        isOverlayVisible = false
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         methodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
+                "setOverlayVisible" -> {
+                    val visible = call.argument<Boolean>("visible") ?: false
+                    isOverlayVisible = visible
+                    result.success(null)
+                }
                 "bringToFront" -> {
                     val intent = Intent(this, MainActivity::class.java)
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
@@ -37,11 +59,16 @@ class MainActivity: FlutterActivity() {
                         limitsBundle.putInt(pkg, limit)
                     }
 
+                    val isFocusActive = call.argument<Boolean>("isFocusActive") ?: false
+                    val focusEndTimeMs = (call.argument<Number>("focusEndTimeMs"))?.toLong() ?: 0L
+
                     val serviceIntent = Intent(this, BlockerService::class.java).apply {
                         putStringArrayListExtra("packages", packages?.let { ArrayList(it) } ?: ArrayList())
                         putExtra("budgetMinutes", budgetMinutes)
                         putExtra("frictionMinutes", frictionMinutes)
                         putExtra("appLimitsBundle", limitsBundle)
+                        putExtra("isFocusActive", isFocusActive)
+                        putExtra("focusEndTimeMs", focusEndTimeMs)
                     }
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                         startForegroundService(serviceIntent)
@@ -75,6 +102,80 @@ class MainActivity: FlutterActivity() {
                         startService(serviceIntent)
                     }
                     result.success(null)
+                }
+                "allowSettingsTemporarily" -> {
+                    val seconds = call.argument<Int>("seconds") ?: 60
+                    val serviceIntent = Intent(this, BlockerService::class.java).apply {
+                        action = "ALLOW_SETTINGS_TEMPORARILY"
+                        putExtra("seconds", seconds)
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        startForegroundService(serviceIntent)
+                    } else {
+                        startService(serviceIntent)
+                    }
+                    result.success(null)
+                }
+                "updateFocusState" -> {
+                    val isFocusActive = call.argument<Boolean>("isFocusActive") ?: false
+                    val focusEndTimeMs = (call.argument<Number>("focusEndTimeMs"))?.toLong() ?: 0L
+                    val serviceIntent = Intent(this, BlockerService::class.java).apply {
+                        action = "UPDATE_FOCUS_STATE"
+                        putExtra("isFocusActive", isFocusActive)
+                        putExtra("focusEndTimeMs", focusEndTimeMs)
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        startForegroundService(serviceIntent)
+                    } else {
+                        startService(serviceIntent)
+                    }
+                    result.success(null)
+                }
+                "isUninstallProtectionEnabled" -> {
+                    val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+                    val adminComponent = ComponentName(this, XakameDeviceAdminReceiver::class.java)
+                    val isActive = dpm.isAdminActive(adminComponent)
+                    result.success(isActive)
+                }
+                "toggleUninstallProtection" -> {
+                    val enable = call.argument<Boolean>("enable") ?: true
+                    val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+                    val adminComponent = ComponentName(this, XakameDeviceAdminReceiver::class.java)
+
+                    if (enable) {
+                        // Allow Settings for 60s so user can confirm system Device Admin prompt
+                        val bypassIntent = Intent(this, BlockerService::class.java).apply {
+                            action = "ALLOW_SETTINGS_TEMPORARILY"
+                            putExtra("seconds", 60)
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(bypassIntent)
+                        } else {
+                            startService(bypassIntent)
+                        }
+
+                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                            putExtra(
+                                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                "Kani wuxuu ka hortagayaa in aad si fudud u tirtirto Xakame marka aad gaadho xadkaaga."
+                            )
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } else {
+                        val isEnforcementActive = call.argument<Boolean>("isEnforcementActive") ?: false
+                        if (isEnforcementActive) {
+                            result.error("BLOCKED", "Ma damin kartid ilaalinta inta xadkaagu xiran yahay!", null)
+                        } else {
+                            try {
+                                dpm.removeActiveAdmin(adminComponent)
+                                result.success(false)
+                            } catch (e: Exception) {
+                                result.error("REMOVE_FAILED", e.localizedMessage, null)
+                            }
+                        }
+                    }
                 }
                 "stopMonitoring" -> {
                     val serviceIntent = Intent(this, BlockerService::class.java)
@@ -114,6 +215,15 @@ class MainActivity: FlutterActivity() {
                     result.success(isIgnoring)
                 }
                 "requestIgnoreBatteryOptimizations" -> {
+                    val bypassIntent = Intent(this, BlockerService::class.java).apply {
+                        action = "ALLOW_SETTINGS_TEMPORARILY"
+                        putExtra("seconds", 60)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        startForegroundService(bypassIntent)
+                    } else {
+                        startService(bypassIntent)
+                    }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
                         if (!pm.isIgnoringBatteryOptimizations(packageName)) {
@@ -133,6 +243,15 @@ class MainActivity: FlutterActivity() {
                     result.success(null)
                 }
                 "openAutoStartSettings" -> {
+                    val bypassIntent = Intent(this, BlockerService::class.java).apply {
+                        action = "ALLOW_SETTINGS_TEMPORARILY"
+                        putExtra("seconds", 60)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        startForegroundService(bypassIntent)
+                    } else {
+                        startService(bypassIntent)
+                    }
                     var opened = false
                     val manufacturer = Build.MANUFACTURER.lowercase()
                     val intents = mutableListOf<Intent>()
@@ -224,8 +343,11 @@ class MainActivity: FlutterActivity() {
         val showIntercept = intent.getBooleanExtra("showIntercept", false)
         val blockedPackage = intent.getStringExtra("blockedPackage") ?: ""
         val todayUsageMs = intent.getLongExtra("todayUsageMs", 0L)
+        val isSettingsBlocked = intent.getBooleanExtra("isSettingsBlocked", false)
+        val isUninstallBlocked = intent.getBooleanExtra("isUninstallBlocked", false)
 
         if (showHardLock || showFrictionBreath || showIntercept) {
+            isOverlayVisible = true
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                 if (showFrictionBreath) {
                     methodChannel?.invokeMethod("showFrictionBreath", mapOf(
@@ -234,7 +356,9 @@ class MainActivity: FlutterActivity() {
                 } else {
                     methodChannel?.invokeMethod("showHardLock", mapOf(
                         "package" to blockedPackage,
-                        "todayUsageMs" to todayUsageMs
+                        "todayUsageMs" to todayUsageMs,
+                        "isSettingsBlocked" to isSettingsBlocked,
+                        "isUninstallBlocked" to isUninstallBlocked
                     ))
                 }
             }, 500)

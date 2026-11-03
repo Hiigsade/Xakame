@@ -24,8 +24,9 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       final provider = context.read<AppProvider>();
+      await provider.applyPendingAppChangesIfDue();
       BlockerService.initialize();
       BlockerService.startMonitoring(provider);
       _verifyPermissions();
