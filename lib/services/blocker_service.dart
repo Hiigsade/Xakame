@@ -23,8 +23,10 @@ class BlockerService {
         final args = call.arguments as Map?;
         final packageName = (args?['package'] as String?) ?? '';
         final todayUsageMs = (args?['todayUsageMs'] as num?) ?? 0;
-        final isSettingsBlocked = (args?['isSettingsBlocked'] as bool?) ?? false;
-        final isUninstallBlocked = (args?['isUninstallBlocked'] as bool?) ?? false;
+        final isSettingsBlocked =
+            (args?['isSettingsBlocked'] as bool?) ?? false;
+        final isUninstallBlocked =
+            (args?['isUninstallBlocked'] as bool?) ?? false;
 
         isShowingIntercept = true;
         unawaited(setOverlayVisible(true));
@@ -34,8 +36,11 @@ class BlockerService {
             pageBuilder: (context, a1, a2) => InterceptOverlay(
               packageName: packageName,
               todayUsageMs: todayUsageMs,
-              isSettingsBlocked: isSettingsBlocked || packageName.contains('settings'),
-              isUninstallBlocked: isUninstallBlocked || packageName.contains('packageinstaller'),
+              isSettingsBlocked:
+                  isSettingsBlocked || packageName.contains('settings'),
+              isUninstallBlocked:
+                  isUninstallBlocked ||
+                  packageName.contains('packageinstaller'),
             ),
             barrierDismissible: false,
             barrierColor: Colors.black.withValues(alpha: 0.95),
@@ -56,9 +61,8 @@ class BlockerService {
         try {
           await showGeneralDialog(
             context: currentContext,
-            pageBuilder: (context, a1, a2) => FrictionBreathOverlay(
-              packageName: packageName,
-            ),
+            pageBuilder: (context, a1, a2) =>
+                FrictionBreathOverlay(packageName: packageName),
             barrierDismissible: false,
             barrierColor: Colors.black.withValues(alpha: 0.95),
             transitionDuration: const Duration(milliseconds: 300),
@@ -79,38 +83,11 @@ class BlockerService {
     }
   }
 
-  static Future<bool> isUninstallProtectionEnabled() async {
-    try {
-      final res = await platform.invokeMethod<bool>('isUninstallProtectionEnabled');
-      return res ?? false;
-    } catch (e) {
-      debugPrint('Failed to check uninstall protection: $e');
-      return false;
-    }
-  }
-
-  static Future<bool?> toggleUninstallProtection({
-    required bool enable,
-    required bool isEnforcementActive,
-  }) async {
-    try {
-      final res = await platform.invokeMethod<bool>('toggleUninstallProtection', {
-        'enable': enable,
-        'isEnforcementActive': isEnforcementActive,
-      });
-      return res;
-    } on PlatformException catch (e) {
-      if (e.code == 'BLOCKED') {
-        rethrow;
-      }
-      debugPrint('Failed to toggle uninstall protection: $e');
-      return null;
-    }
-  }
-
   static Future<void> allowSettingsTemporarily([int seconds = 60]) async {
     try {
-      await platform.invokeMethod('allowSettingsTemporarily', {'seconds': seconds});
+      await platform.invokeMethod('allowSettingsTemporarily', {
+        'seconds': seconds,
+      });
     } catch (e) {
       debugPrint('Failed to set temporary settings bypass: $e');
     }
@@ -130,7 +107,10 @@ class BlockerService {
     }
   }
 
-  static Future<void> grantEmergencyPass(String packageName, int minutes) async {
+  static Future<void> grantEmergencyPass(
+    String packageName,
+    int minutes,
+  ) async {
     try {
       await platform.invokeMethod('grantEmergencyPass', {
         'package': packageName,
@@ -161,7 +141,8 @@ class BlockerService {
   static Future<void> sendToBack([String? packageName]) async {
     try {
       await platform.invokeMethod('sendToBack', {
-        if (packageName != null && packageName.isNotEmpty) 'package': packageName,
+        if (packageName != null && packageName.isNotEmpty)
+          'package': packageName,
       });
     } catch (e) {
       debugPrint('Failed to send to back: $e');
@@ -170,8 +151,9 @@ class BlockerService {
 
   static Future<bool> isIgnoringBatteryOptimizations() async {
     try {
-      final res =
-          await platform.invokeMethod<bool>('isIgnoringBatteryOptimizations');
+      final res = await platform.invokeMethod<bool>(
+        'isIgnoringBatteryOptimizations',
+      );
       return res ?? false;
     } catch (e) {
       debugPrint('Failed to check battery optimization: $e');
@@ -202,13 +184,11 @@ class BlockerService {
     required DateTime end,
   }) async {
     try {
-      final res = await platform.invokeMapMethod<String, dynamic>(
-        'getExactDeviceUsageStats',
-        {
-          'startTime': start.millisecondsSinceEpoch,
-          'endTime': end.millisecondsSinceEpoch,
-        },
-      );
+      final res = await platform
+          .invokeMapMethod<String, dynamic>('getExactDeviceUsageStats', {
+            'startTime': start.millisecondsSinceEpoch,
+            'endTime': end.millisecondsSinceEpoch,
+          });
       if (res != null) {
         final Map<String, num> parsed = {};
         for (final entry in res.entries) {
@@ -363,7 +343,11 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
               const SizedBox(height: 6),
               const Text(
                 'Si uu barnaamijyada xanniban kuugu qabto, fadlan labadan oggolaansho bixi:',
-                style: TextStyle(fontSize: 13, color: Colors.white60, height: 1.4),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Colors.white60,
+                  height: 1.4,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 20),
@@ -393,7 +377,8 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
               const SizedBox(height: 12),
               _buildPermissionTile(
                 title: '3. Shaqada Joogtada Ah (Batariga Bilaa Xadka Ah)',
-                subtitle: 'Si aysan Tecno, Infinix, ama Samsung gadaal uga damin barnaamijka.',
+                subtitle:
+                    'Si aysan Tecno, Infinix, ama Samsung gadaal uga damin barnaamijka.',
                 icon: Icons.battery_charging_full_rounded,
                 isGranted: _batteryGranted,
                 onTap: () async {
@@ -452,10 +437,16 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
                     SizedBox(
                       width: double.infinity,
                       child: OutlinedButton.icon(
-                        icon: const Icon(Icons.settings_suggest_rounded, size: 18),
+                        icon: const Icon(
+                          Icons.settings_suggest_rounded,
+                          size: 18,
+                        ),
                         label: const Text(
                           'Fur Settings-ka App-ka (App Info)',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         onPressed: () async {
                           await BlockerService.allowSettingsTemporarily(60);
@@ -479,7 +470,10 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
                         icon: const Icon(Icons.flash_on_rounded, size: 18),
                         label: const Text(
                           'Fur Auto-Start (Tecno / Xiaomi / Samsung)',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         onPressed: () async {
                           await BlockerService.openAutoStartSettings();
@@ -500,7 +494,9 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
               ),
               const SizedBox(height: 20),
               ElevatedButton(
-                onPressed: canProceed ? () => Navigator.pop(context, true) : null,
+                onPressed: canProceed
+                    ? () => Navigator.pop(context, true)
+                    : null,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFF59E0B),
                   disabledBackgroundColor: Colors.white12,
@@ -573,14 +569,21 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
           ),
           const SizedBox(width: 8),
           if (isGranted)
-            const Icon(Icons.check_circle_rounded, color: Colors.green, size: 24)
+            const Icon(
+              Icons.check_circle_rounded,
+              color: Colors.green,
+              size: 24,
+            )
           else
             OutlinedButton(
               onPressed: onTap,
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFFF59E0B),
                 side: const BorderSide(color: Color(0xFFF59E0B)),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),

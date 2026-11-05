@@ -50,7 +50,9 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
     if (!provider.storage.canUnlockEmergencyPass()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Maanta waxaad isticmaashay 2-dii fursadood ee degdegga ah.'),
+          content: Text(
+            'Maanta waxaad isticmaashay 2-dii fursadood ee degdegga ah.',
+          ),
           backgroundColor: XakameTheme.red,
           duration: Duration(seconds: 3),
         ),
@@ -150,8 +152,8 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
                     _isUninstall
                         ? 'Ma Tirtiri Kartid Xakame 🛡️'
                         : _isSettings
-                            ? 'Qaybtan Waa La Ilaaliyay 🛡️'
-                            : 'Xadkaagii Maanta Wuu Dhammaaday 🔒',
+                        ? 'Waa La Ilaaliyay 🛡️'
+                        : 'Xadkaagii Maanta Wuu Dhammaaday 🔒',
                     style: const TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
@@ -165,25 +167,41 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
                   if (_isUninstall)
                     const Text(
                       'Xakame wuxuu ilaalinayaa ballantaadii maanta. Ma tirtiri kartid app-ka inta Xaaladda Foojignaantu shaqaynayso ama xadkaagii maanta uu dhammaaday!',
-                      style: TextStyle(fontSize: 13, color: Colors.white60, height: 1.4),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white60,
+                        height: 1.4,
+                      ),
                       textAlign: TextAlign.center,
                     )
                   else if (_isSettings)
                     const Text(
-                      'Ma beddeli kartid ogolaanshaha Xakame ama ma xiri kartid app-ka inta Xakame ilaalinayo barnaamijyadaada. Qaybaha kale ee Settings-ka (sida Display, Wi-Fi, Sound) waad isticmaali kartaa.',
-                      style: TextStyle(fontSize: 13, color: Colors.white60, height: 1.4),
+                      'Ma beddeli kartid ogolaanshaha ama ma xiri kartid Xakame inta xadkaagu xiran yahay.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white60,
+                        height: 1.4,
+                      ),
                       textAlign: TextAlign.center,
                     )
                   else if (widget.todayUsageMs > 0)
                     Text(
                       'Waxaad maanta app-kan ku bixisay ${_formatDuration(widget.todayUsageMs)} oo ah xadkaagii maanta.',
-                      style: const TextStyle(fontSize: 13, color: Colors.white60, height: 1.4),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Colors.white60,
+                        height: 1.4,
+                      ),
                       textAlign: TextAlign.center,
                     )
                   else
                     const Text(
                       'Waxaad gaartay xadkaagii maanta ee barnaamijkan.',
-                      style: TextStyle(fontSize: 13, color: Colors.white60, height: 1.4),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.white60,
+                        height: 1.4,
+                      ),
                       textAlign: TextAlign.center,
                     ),
 
@@ -198,7 +216,9 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
                         Row(
                           children: [
                             Icon(
-                              _isSettings ? Icons.lightbulb_outline_rounded : Icons.format_quote_rounded,
+                              _isSettings
+                                  ? Icons.lightbulb_outline_rounded
+                                  : Icons.format_quote_rounded,
                               color: XakameTheme.amber,
                               size: 20,
                             ),
@@ -218,14 +238,16 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
                           _isUninstall
                               ? 'Xakame wuxuu u taagan yahay inuu difaaco ballanta aad naftaada la gashay. Ha u oggolaan damac daqiiqado ah inuu baabi\'iyo yoolkaaga.'
                               : _isSettings
-                                  ? 'Qaybaha kale ee Settings-ka moobilka (sida Display, Sound, Wi-Fi, ama Wallpaper) waad u isticmaali kartaa si xor ah mar kasta.'
-                                  : '«Waqtigu waa seef, haddii aadan goynin isagaa ku goynaya.»\n'
-                                      'Ma waxaad doonaysaa inaad noloshaada ku dhammaysato daawashada dad kale oo tooda dhisaya?',
+                              ? 'Qaybaha kale ee Settings-ka moobilka (sida Display, Sound, Wi-Fi, ama Wallpaper) waad u isticmaali kartaa si xor ah mar kasta.'
+                              : '«Waqtigu waa seef, haddii aadan goynin isagaa ku goynaya.»\n'
+                                    'Ma waxaad doonaysaa inaad noloshaada ku dhammaysato daawashada dad kale oo tooda dhisaya?',
                           style: TextStyle(
                             color: Colors.white70,
                             fontSize: 12.5,
                             height: 1.5,
-                            fontStyle: _isSettings ? FontStyle.normal : FontStyle.italic,
+                            fontStyle: _isSettings
+                                ? FontStyle.normal
+                                : FontStyle.italic,
                           ),
                         ),
                       ],
@@ -236,8 +258,12 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
 
                   // Primary Choice: Go Home
                   AnimatedPrimaryButton(
-                    text: _isStrictProtected ? 'Ku Noqo (Ka Bax)' : 'Ku Noqo Hawshaadii (Ka Bax)',
-                    icon: _isStrictProtected ? Icons.arrow_back_rounded : Icons.home_rounded,
+                    text: _isStrictProtected
+                        ? 'Ku Noqo (Ka Bax)'
+                        : 'Ku Noqo Hawshaadii (Ka Bax)',
+                    icon: _isStrictProtected
+                        ? Icons.arrow_back_rounded
+                        : Icons.home_rounded,
                     onPressed: () {
                       if (context.mounted) {
                         Navigator.of(context, rootNavigator: true).pop();
@@ -252,26 +278,35 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
                     Builder(
                       builder: (btnCtx) {
                         final provider = btnCtx.watch<AppProvider>();
-                        final count = provider.storage.getTodayEmergencyPassCount();
+                        final count = provider.storage
+                            .getTodayEmergencyPassCount();
                         final canUnlock = count < 2;
 
                         return Center(
                           child: TextButton.icon(
                             onPressed: () => _showFrictionChallenge(btnCtx),
                             icon: Icon(
-                              canUnlock ? Icons.lock_open_rounded : Icons.lock_rounded,
+                              canUnlock
+                                  ? Icons.lock_open_rounded
+                                  : Icons.lock_rounded,
                               size: 16,
-                              color: canUnlock ? Colors.white38 : Colors.white24,
+                              color: canUnlock
+                                  ? Colors.white38
+                                  : Colors.white24,
                             ),
                             label: Text(
                               canUnlock
                                   ? 'Furitaan Degdeg ah (Xaalad Daruuri ah) • ${2 - count} haray'
                                   : 'Fursadihii maanta way dhammaadeen (2/2)',
                               style: TextStyle(
-                                color: canUnlock ? Colors.white38 : Colors.white24,
+                                color: canUnlock
+                                    ? Colors.white38
+                                    : Colors.white24,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                decoration: canUnlock ? TextDecoration.underline : TextDecoration.none,
+                                decoration: canUnlock
+                                    ? TextDecoration.underline
+                                    : TextDecoration.none,
                               ),
                             ),
                           ),
@@ -321,8 +356,10 @@ class _PledgeChallengeSheetState extends State<_PledgeChallengeSheet> {
   }
 
   void _validate() {
-    final matched =
-        PledgeNormalizer.isMatch(_controller.text, widget.pledgeText);
+    final matched = PledgeNormalizer.isMatch(
+      _controller.text,
+      widget.pledgeText,
+    );
     if (matched != _isExactMatch) {
       setState(() => _isExactMatch = matched);
     }
@@ -365,7 +402,11 @@ class _PledgeChallengeSheetState extends State<_PledgeChallengeSheet> {
             const SizedBox(height: 18),
             const Row(
               children: [
-                Icon(Icons.warning_amber_rounded, color: XakameTheme.amber, size: 22),
+                Icon(
+                  Icons.warning_amber_rounded,
+                  color: XakameTheme.amber,
+                  size: 22,
+                ),
                 SizedBox(width: 8),
                 Text(
                   'Xannibaadda Go\'aanka (Friction)',
@@ -380,7 +421,11 @@ class _PledgeChallengeSheetState extends State<_PledgeChallengeSheet> {
             const SizedBox(height: 8),
             const Text(
               'Si aadan u jabin ballantaada adigoon ka fikirin, qor weedhan hoose:',
-              style: TextStyle(fontSize: 12, color: Colors.white60, height: 1.4),
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.white60,
+                height: 1.4,
+              ),
             ),
             const SizedBox(height: 16),
 
@@ -390,7 +435,9 @@ class _PledgeChallengeSheetState extends State<_PledgeChallengeSheet> {
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.05),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: XakameTheme.amber.withValues(alpha: 0.3)),
+                border: Border.all(
+                  color: XakameTheme.amber.withValues(alpha: 0.3),
+                ),
               ),
               child: Text(
                 widget.pledgeText,
@@ -435,7 +482,9 @@ class _PledgeChallengeSheetState extends State<_PledgeChallengeSheet> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  _isExactMatch ? '✅ Weedhu 100% way saxan tahay' : 'Weli way dhiman tahay',
+                  _isExactMatch
+                      ? '✅ Weedhu 100% way saxan tahay'
+                      : 'Weli way dhiman tahay',
                   style: TextStyle(
                     fontSize: 11,
                     color: _isExactMatch ? Colors.green : Colors.white38,

@@ -55,7 +55,8 @@ class StorageService {
 
   // ── Daily App Budget Minutes (Hard Budget) ──
   static const _keyDailyAppBudgetMinutes = 'dailyAppBudgetMinutes';
-  int get dailyAppBudgetMinutes => _prefs.getInt(_keyDailyAppBudgetMinutes) ?? 45;
+  int get dailyAppBudgetMinutes =>
+      _prefs.getInt(_keyDailyAppBudgetMinutes) ?? 45;
   Future<void> setDailyAppBudgetMinutes(int m) =>
       _prefs.setInt(_keyDailyAppBudgetMinutes, m);
 
@@ -110,7 +111,8 @@ class StorageService {
 
   // ── Friction Breath Interval (Minutes) ──
   static const _keyFrictionBreathMinutes = 'frictionBreathMinutes';
-  int get frictionBreathMinutes => _prefs.getInt(_keyFrictionBreathMinutes) ?? 10;
+  int get frictionBreathMinutes =>
+      _prefs.getInt(_keyFrictionBreathMinutes) ?? 10;
   Future<void> setFrictionBreathMinutes(int m) =>
       _prefs.setInt(_keyFrictionBreathMinutes, m);
 
@@ -285,6 +287,46 @@ class StorageService {
       _prefs.getBool(_keyHasSeenFocusExplainer) ?? false;
   Future<void> setHasSeenFocusExplainer(bool value) =>
       _prefs.setBool(_keyHasSeenFocusExplainer, value);
+
+  // ── Today's Usage Cache (Instant Home Screen Render) ──
+  static const _keyCachedUsageDate = 'cached_usage_date';
+  static const _keyCachedTotalUsageMs = 'cached_total_usage_ms';
+  static const _keyCachedAppUsageJson = 'cached_app_usage_json';
+
+  Map<String, num>? getCachedTodayAppUsage() {
+    final today = TimeUtils.todayLocalDateKey;
+    final savedDate = _prefs.getString(_keyCachedUsageDate);
+    if (savedDate != today) return null;
+    final raw = _prefs.getString(_keyCachedAppUsageJson);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, v as num));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  num getCachedTodayTotalUsageMs() {
+    final today = TimeUtils.todayLocalDateKey;
+    final savedDate = _prefs.getString(_keyCachedUsageDate);
+    if (savedDate != today) return 0;
+    return _prefs.getInt(_keyCachedTotalUsageMs) ?? 0;
+  }
+
+  Future<void> saveTodayUsageCache(
+    num totalMs,
+    Map<String, num> appTimes,
+  ) async {
+    final today = TimeUtils.todayLocalDateKey;
+    await _prefs.setString(_keyCachedUsageDate, today);
+    await _prefs.setInt(_keyCachedTotalUsageMs, totalMs.toInt());
+    final compactMap = <String, num>{};
+    appTimes.forEach((k, v) {
+      if (v >= 1000) compactMap[k] = v;
+    });
+    await _prefs.setString(_keyCachedAppUsageJson, jsonEncode(compactMap));
+  }
 
   // ── Reset Everything ──
   Future<void> resetAll() async {

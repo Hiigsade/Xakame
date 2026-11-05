@@ -46,14 +46,20 @@ class _DebugScreenState extends State<DebugScreen> {
         startDate: _startTime,
         endDate: _endTime,
       );
-      _xakameTotalMs = _xakameAppTimes.values.fold<num>(0, (sum, val) => sum + val);
+      _xakameTotalMs = _xakameAppTimes.values.fold<num>(
+        0,
+        (sum, val) => sum + val,
+      );
 
       // 2. Native direct device usage stats (Digital Wellbeing comparator)
       _nativeAppTimes = await BlockerService.getExactDeviceUsageStats(
         start: _startTime,
         end: _endTime,
       );
-      _nativeTotalMs = _nativeAppTimes.values.fold<num>(0, (sum, val) => sum + val);
+      _nativeTotalMs = _nativeAppTimes.values.fold<num>(
+        0,
+        (sum, val) => sum + val,
+      );
     } catch (e) {
       debugPrint('[DebugScreen] Error loading diagnostics: $e');
     }
@@ -91,7 +97,9 @@ class _DebugScreenState extends State<DebugScreen> {
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: XakameTheme.amber))
+          ? const Center(
+              child: CircularProgressIndicator(color: XakameTheme.amber),
+            )
           : SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               physics: const BouncingScrollPhysics(),
@@ -106,7 +114,11 @@ class _DebugScreenState extends State<DebugScreen> {
                       children: [
                         const Row(
                           children: [
-                            Icon(Icons.compare_arrows_rounded, color: XakameTheme.amber, size: 20),
+                            Icon(
+                              Icons.compare_arrows_rounded,
+                              color: XakameTheme.amber,
+                              size: 20,
+                            ),
                             SizedBox(width: 8),
                             Text(
                               'Isbarbardhigga Waqtiga Maanta',
@@ -142,7 +154,10 @@ class _DebugScreenState extends State<DebugScreen> {
                         ),
                         const SizedBox(height: 12),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
                             color: deltaMinutes <= 5
                                 ? Colors.green.withValues(alpha: 0.15)
@@ -157,8 +172,12 @@ class _DebugScreenState extends State<DebugScreen> {
                           child: Row(
                             children: [
                               Icon(
-                                deltaMinutes <= 5 ? Icons.check_circle_rounded : Icons.info_outline,
-                                color: deltaMinutes <= 5 ? Colors.greenAccent : Colors.orangeAccent,
+                                deltaMinutes <= 5
+                                    ? Icons.check_circle_rounded
+                                    : Icons.info_outline,
+                                color: deltaMinutes <= 5
+                                    ? Colors.greenAccent
+                                    : Colors.orangeAccent,
                                 size: 16,
                               ),
                               const SizedBox(width: 8),
@@ -169,7 +188,9 @@ class _DebugScreenState extends State<DebugScreen> {
                                       : 'Farqiga labada dhinac waa ${deltaMinutes}m',
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: deltaMinutes <= 5 ? Colors.greenAccent : Colors.orangeAccent,
+                                    color: deltaMinutes <= 5
+                                        ? Colors.greenAccent
+                                        : Colors.orangeAccent,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -190,15 +211,34 @@ class _DebugScreenState extends State<DebugScreen> {
                       children: [
                         const Text(
                           'Xogta Nidaamka & Xuduudaha',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white70),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white70,
+                          ),
                         ),
                         const SizedBox(height: 12),
-                        _infoRow('Taariikhda Maanta (Local Key)', TimeUtils.todayLocalDateKey),
-                        _infoRow('Saqda Dhexe (Start)', DateFormat('yyyy-MM-dd HH:mm:ss').format(_startTime)),
-                        _infoRow('Waqtiga Hadda (End)', DateFormat('yyyy-MM-dd HH:mm:ss').format(_endTime)),
+                        _infoRow(
+                          'Taariikhda Maanta (Local Key)',
+                          TimeUtils.todayLocalDateKey,
+                        ),
+                        _infoRow(
+                          'Saqda Dhexe (Start)',
+                          DateFormat('yyyy-MM-dd HH:mm:ss').format(_startTime),
+                        ),
+                        _infoRow(
+                          'Waqtiga Hadda (End)',
+                          DateFormat('yyyy-MM-dd HH:mm:ss').format(_endTime),
+                        ),
                         _infoRow('Timezone ID', DateTime.now().timeZoneName),
-                        _infoRow('Furashada Degdegga (Passes)', '$_passesUsedToday / 2 la isticmaalay'),
-                        _infoRow('Barnaamijyada La Ilaaliyo', '${provider.blockedAppPackages.length} apps'),
+                        _infoRow(
+                          'Furashada Degdegga (Passes)',
+                          '$_passesUsedToday / 2 la isticmaalay',
+                        ),
+                        _infoRow(
+                          'Barnaamijyada La Ilaaliyo',
+                          '${provider.blockedAppPackages.length} apps',
+                        ),
                       ],
                     ),
                   ),
@@ -207,7 +247,11 @@ class _DebugScreenState extends State<DebugScreen> {
                   // Monitored Apps Status
                   const Text(
                     'Barnaamijyada Xadka Leh (Limits vs Usage)',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white70),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white70,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   if (provider.blockedAppPackages.isEmpty)
@@ -248,13 +292,19 @@ class _DebugScreenState extends State<DebugScreen> {
                                     const SizedBox(height: 4),
                                     Text(
                                       'Isticmaalka: ${_formatDuration(usedMs)} • Xadka: ${limitMins}m',
-                                      style: const TextStyle(fontSize: 12, color: Colors.white60),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.white60,
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
                                   color: isBlocked
                                       ? XakameTheme.red.withValues(alpha: 0.2)
@@ -267,11 +317,15 @@ class _DebugScreenState extends State<DebugScreen> {
                                   ),
                                 ),
                                 child: Text(
-                                  isBlocked ? 'Xanniban 🔒' : 'Loo Oggolyahay ✅',
+                                  isBlocked
+                                      ? 'Xanniban 🔒'
+                                      : 'Loo Oggolyahay ✅',
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
-                                    color: isBlocked ? XakameTheme.red : Colors.greenAccent,
+                                    color: isBlocked
+                                        ? XakameTheme.red
+                                        : Colors.greenAccent,
                                   ),
                                 ),
                               ),
@@ -285,7 +339,11 @@ class _DebugScreenState extends State<DebugScreen> {
                   // Top Apps Raw Events List
                   const Text(
                     'Apps-ka Maanta ugu Waqtiga Badan (Raw Data)',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white70),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white70,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   ..._xakameAppTimes.entries.take(15).map((entry) {
@@ -293,13 +351,19 @@ class _DebugScreenState extends State<DebugScreen> {
                     return Container(
                       margin: const EdgeInsets.only(bottom: 6),
                       child: GlassCard(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         child: Row(
                           children: [
                             Expanded(
                               child: Text(
                                 entry.key,
-                                style: const TextStyle(fontSize: 12, color: Colors.white70),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.white70,
+                                ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -318,7 +382,10 @@ class _DebugScreenState extends State<DebugScreen> {
                                 if (nativeMs > 0)
                                   Text(
                                     'DW: ${_formatDuration(nativeMs)}',
-                                    style: const TextStyle(fontSize: 10, color: Colors.white38),
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      color: Colors.white38,
+                                    ),
                                   ),
                               ],
                             ),
@@ -349,11 +416,18 @@ class _DebugScreenState extends State<DebugScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 11, color: Colors.white60)),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 11, color: Colors.white60),
+          ),
           const SizedBox(height: 4),
           Text(
             value,
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: color),
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
@@ -371,10 +445,17 @@ class _DebugScreenState extends State<DebugScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: Colors.white54),
+          ),
           Text(
             value,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Colors.white,
+            ),
           ),
         ],
       ),

@@ -18,9 +18,11 @@ class AppProvider extends ChangeNotifier {
   // ── Global Caches ──
   List<AppInfo> _installedAppsCache = [];
   bool _appsLoaded = false;
+  final Map<String, AppInfo> _appInfoMap = {};
 
   List<AppInfo> get installedAppsCache => _installedAppsCache;
   bool get appsLoaded => _appsLoaded;
+  AppInfo? getAppInfo(String pkg) => _appInfoMap[pkg];
 
   Future<void> _prefetchApps() async {
     try {
@@ -32,6 +34,8 @@ class AppProvider extends ChangeNotifier {
       apps.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       _installedAppsCache = apps;
       AppIconCache.instance.putAll(apps);
+      _appInfoMap.clear();
+      for (final a in apps) { _appInfoMap[a.packageName] = a; }
       _appsLoaded = true;
       notifyListeners();
     } catch (e) {
@@ -66,7 +70,8 @@ class AppProvider extends ChangeNotifier {
   Future<void> setFocusSessionEndTime(int? epochMs) async {
     await storage.setFocusSessionEndTime(epochMs);
     await BlockerService.updateFocusState(
-      isFocusActive: epochMs != null && DateTime.now().millisecondsSinceEpoch < epochMs,
+      isFocusActive:
+          epochMs != null && DateTime.now().millisecondsSinceEpoch < epochMs,
       focusEndTimeMs: epochMs ?? 0,
     );
     notifyListeners();

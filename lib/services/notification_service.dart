@@ -55,7 +55,8 @@ class NotificationService {
     android: AndroidNotificationDetails(
       'xakame_alerts',
       'Xakame Alerts & Reminders',
-      channelDescription: 'App limit warnings, milestones, and daily motivation',
+      channelDescription:
+          'App limit warnings, milestones, and daily motivation',
       importance: Importance.high,
       priority: Priority.high,
       icon: '@mipmap/ic_launcher',
@@ -122,9 +123,7 @@ class NotificationService {
   }
 
   /// 4. Usage Limit Reached: 100%
-  Future<void> showLimitReached({
-    required String appName,
-  }) async {
+  Future<void> showLimitReached({required String appName}) async {
     if (kIsWeb || !_initialized) return;
 
     await _plugin.show(
@@ -137,9 +136,7 @@ class NotificationService {
   }
 
   /// 5. Streak & Milestones Celebrations (3, 7, 14, 30 days)
-  Future<void> showStreakMilestone({
-    required int days,
-  }) async {
+  Future<void> showStreakMilestone({required int days}) async {
     if (kIsWeb || !_initialized) return;
 
     await _plugin.show(

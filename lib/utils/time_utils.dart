@@ -95,14 +95,29 @@ class TimeUtils {
     final n = now;
     final monday = n.subtract(Duration(days: n.weekday - 1));
     final prevSunday = monday.subtract(const Duration(days: 1));
-    return DateTime(prevSunday.year, prevSunday.month, prevSunday.day, 23, 59, 59, 999);
+    return DateTime(
+      prevSunday.year,
+      prevSunday.month,
+      prevSunday.day,
+      23,
+      59,
+      59,
+      999,
+    );
   }
 
   /// Returns the start of 6 days ago (start of 7-day rolling window: 6 days ago + today).
   static DateTime get startOfSevenDaysAgo {
     final n = now;
     final sevenDaysAgo = n.subtract(const Duration(days: 6));
-    return DateTime(sevenDaysAgo.year, sevenDaysAgo.month, sevenDaysAgo.day, 0, 0, 0);
+    return DateTime(
+      sevenDaysAgo.year,
+      sevenDaysAgo.month,
+      sevenDaysAgo.day,
+      0,
+      0,
+      0,
+    );
   }
 
   /// Exact deterministic conversions:

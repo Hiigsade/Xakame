@@ -47,7 +47,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final screens = [
-      HomeTab(onNavigateToInsights: () => navigateToTab(1), onNavigateToFocus: () => navigateToTab(2)),
+      HomeTab(
+        onNavigateToInsights: () => navigateToTab(1),
+        onNavigateToFocus: () => navigateToTab(2),
+      ),
       const InsightsScreen(),
       const FocusScreen(),
       const SettingsScreen(),

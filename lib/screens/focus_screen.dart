@@ -43,9 +43,10 @@ class _FocusScreenState extends State<FocusScreen>
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat(reverse: true);
-    _pulseAnim = Tween<double>(begin: 0.95, end: 1.05).animate(
-      CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
-    );
+    _pulseAnim = Tween<double>(
+      begin: 0.95,
+      end: 1.05,
+    ).animate(CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut));
     _loadProverb();
   }
 
@@ -81,7 +82,9 @@ class _FocusScreenState extends State<FocusScreen>
   void _actuallyStartSession() {
     HapticFeedback.mediumImpact();
     final seconds = _selectedMinutes * 60;
-    final endMs = DateTime.now().add(Duration(minutes: _selectedMinutes)).millisecondsSinceEpoch;
+    final endMs = DateTime.now()
+        .add(Duration(minutes: _selectedMinutes))
+        .millisecondsSinceEpoch;
     try {
       context.read<AppProvider>().setFocusSessionEndTime(endMs);
     } catch (_) {}
@@ -102,18 +105,27 @@ class _FocusScreenState extends State<FocusScreen>
         try {
           final provider = context.read<AppProvider>();
           provider.setFocusSessionEndTime(null);
-          provider.storage.addSession(FocusSession(
-            startTime: DateTime.now().subtract(Duration(minutes: _selectedMinutes)),
-            durationMinutes: _selectedMinutes,
-            goal: provider.goal.isNotEmpty ? provider.goal : 'Xakame',
-            completed: true,
-          ));
+          provider.storage.addSession(
+            FocusSession(
+              startTime: DateTime.now().subtract(
+                Duration(minutes: _selectedMinutes),
+              ),
+              durationMinutes: _selectedMinutes,
+              goal: provider.goal.isNotEmpty ? provider.goal : 'Xakame',
+              completed: true,
+            ),
+          );
           NotificationService().showSessionComplete(
             sessionMinutes: _selectedMinutes,
             todayTotal: provider.storage.todayFocusMinutes,
           );
-          if (provider.streakDays == 3 || provider.streakDays == 7 || provider.streakDays == 14 || provider.streakDays == 30) {
-            NotificationService().showStreakMilestone(days: provider.streakDays);
+          if (provider.streakDays == 3 ||
+              provider.streakDays == 7 ||
+              provider.streakDays == 14 ||
+              provider.streakDays == 30) {
+            NotificationService().showStreakMilestone(
+              days: provider.streakDays,
+            );
           }
         } catch (_) {}
         setState(() => _state = _FocusState.completed);
@@ -202,19 +214,22 @@ class _FocusScreenState extends State<FocusScreen>
                     _buildFeatureBullet(
                       icon: Icons.lock_outline_rounded,
                       title: 'Quful Dhameystiran:',
-                      desc: 'Dhammaan app-yadaada xanniban waa la xirayaa, ma furi kartid.',
+                      desc:
+                          'Dhammaan app-yadaada xanniban waa la xirayaa, ma furi kartid.',
                     ),
                     const SizedBox(height: 10),
                     _buildFeatureBullet(
                       icon: Icons.shield_outlined,
                       title: 'Ilaalinta Dejinta:',
-                      desc: 'Settings-ka iyo rukhsadaha waxba kama beddeli kartid.',
+                      desc:
+                          'Settings-ka iyo rukhsadaha waxba kama beddeli kartid.',
                     ),
                     const SizedBox(height: 10),
                     _buildFeatureBullet(
                       icon: Icons.local_fire_department_outlined,
                       title: 'Dhis Streak-gaaga:',
-                      desc: 'Kalfadhi kasta oo guulaysta wuxuu kordhinayaa dhibcahaaga.',
+                      desc:
+                          'Kalfadhi kasta oo guulaysta wuxuu kordhinayaa dhibcahaaga.',
                     ),
                   ],
                 ),
@@ -264,10 +279,9 @@ class _FocusScreenState extends State<FocusScreen>
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
-  double get _progress =>
-      _totalSeconds > 0
-          ? ((_totalSeconds - _remainingSeconds) / _totalSeconds).clamp(0.0, 1.0)
-          : 0.0;
+  double get _progress => _totalSeconds > 0
+      ? ((_totalSeconds - _remainingSeconds) / _totalSeconds).clamp(0.0, 1.0)
+      : 0.0;
 
   @override
   Widget build(BuildContext context) {
@@ -281,8 +295,8 @@ class _FocusScreenState extends State<FocusScreen>
             child: _state == _FocusState.completed
                 ? _buildCompleted()
                 : _state == _FocusState.active
-                    ? _buildActive()
-                    : _buildIdle(),
+                ? _buildActive()
+                : _buildIdle(),
           ),
         ),
       ),
@@ -313,9 +327,7 @@ class _FocusScreenState extends State<FocusScreen>
                 ),
                 TextSpan(
                   text: desc,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.65),
-                  ),
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.65)),
                 ),
               ],
             ),
@@ -351,7 +363,10 @@ class _FocusScreenState extends State<FocusScreen>
                     SizedBox(height: 4),
                     Text(
                       'Xakamee waqtigaaga. Ilaali ballantaada.',
-                      style: TextStyle(fontSize: 13, color: XakameTheme.textSecondary),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: XakameTheme.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -420,7 +435,9 @@ class _FocusScreenState extends State<FocusScreen>
                           boxShadow: isSelected
                               ? [
                                   BoxShadow(
-                                    color: XakameTheme.amber.withValues(alpha: 0.3),
+                                    color: XakameTheme.amber.withValues(
+                                      alpha: 0.3,
+                                    ),
                                     blurRadius: 10,
                                   ),
                                 ]
@@ -523,7 +540,10 @@ class _FocusScreenState extends State<FocusScreen>
                 const SizedBox(height: 4),
                 const Text(
                   'daqiiqo',
-                  style: TextStyle(fontSize: 12, color: XakameTheme.textSecondary),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: XakameTheme.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -564,7 +584,9 @@ class _FocusScreenState extends State<FocusScreen>
             foregroundColor: Colors.white70,
             side: const BorderSide(color: Colors.white24),
             minimumSize: const Size(double.infinity, 48),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -595,7 +617,10 @@ class _FocusScreenState extends State<FocusScreen>
             const SizedBox(height: 10),
             Text(
               '$_selectedMinutes daqiiqo oo qaali ah ayaad badbaadsatay!',
-              style: const TextStyle(fontSize: 15, color: XakameTheme.textSecondary),
+              style: const TextStyle(
+                fontSize: 15,
+                color: XakameTheme.textSecondary,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 40),

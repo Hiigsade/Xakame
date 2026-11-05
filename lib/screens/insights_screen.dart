@@ -251,12 +251,18 @@ class _InsightsScreenState extends State<InsightsScreen>
                         _isWeeklyMode
                             ? 'Waqtiga 7-dii maalmood ee la soo dhaafay'
                             : 'Laga soo bilaabo saqdii dhexe (12:00 AM) ilaa hadda',
-                        style: const TextStyle(fontSize: 12, color: Colors.white54),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.white54,
+                        ),
                       ),
                     ],
                   ),
                   IconButton(
-                    icon: const Icon(Icons.refresh_rounded, color: Colors.white70),
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      color: Colors.white70,
+                    ),
                     tooltip: 'Dib u cusbooneysii',
                     onPressed: () {
                       setState(() => _isLoading = true);
@@ -401,9 +407,7 @@ class _InsightsScreenState extends State<InsightsScreen>
         const SizedBox(height: 20),
         ShimmerBox(width: 200, height: 14, borderRadius: 6),
         const SizedBox(height: 14),
-        for (int i = 0; i < 6; i++) ...[
-          const ShimmerAppItem(),
-        ],
+        for (int i = 0; i < 6; i++) ...[const ShimmerAppItem()],
         const SizedBox(height: 24),
       ],
     );
@@ -414,11 +418,14 @@ class _InsightsScreenState extends State<InsightsScreen>
     final activeAppsCount = _dailyUsageList.length;
     final baselineHours = provider.hoursPerDay > 0 ? provider.hoursPerDay : 2;
     final baselineMs = baselineHours * 60 * 60 * 1000;
-    final timeSavedMs =
-        (baselineMs > _dailyTotalMs) ? (baselineMs - _dailyTotalMs) : 0;
+    final timeSavedMs = (baselineMs > _dailyTotalMs)
+        ? (baselineMs - _dailyTotalMs)
+        : 0;
 
     return ListView(
-      physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
       children: [
         // Total Today Summary Card
         GlassCard(
@@ -446,7 +453,10 @@ class _InsightsScreenState extends State<InsightsScreen>
                       children: [
                         Text(
                           'Wadarta Maanta (Laga bilaabo 12:00 AM) • ${DateFormat('d MMM').format(DateTime.now())}',
-                          style: const TextStyle(fontSize: 12, color: XakameTheme.textSecondary),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: XakameTheme.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         AnimatedCounter(
@@ -465,7 +475,10 @@ class _InsightsScreenState extends State<InsightsScreen>
               ),
               const SizedBox(height: 14),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.04),
                   borderRadius: BorderRadius.circular(10),
@@ -475,11 +488,18 @@ class _InsightsScreenState extends State<InsightsScreen>
                   children: [
                     Text(
                       'App-yada la furay: $activeAppsCount',
-                      style: const TextStyle(fontSize: 12, color: Colors.white70),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.white70,
+                      ),
                     ),
                     Row(
                       children: const [
-                        Icon(Icons.bolt_rounded, color: Colors.greenAccent, size: 14),
+                        Icon(
+                          Icons.bolt_rounded,
+                          color: Colors.greenAccent,
+                          size: 14,
+                        ),
                         SizedBox(width: 4),
                         Text(
                           'Toos (Hadda)',
@@ -523,7 +543,10 @@ class _InsightsScreenState extends State<InsightsScreen>
                   children: [
                     const Text(
                       'Waqtiga La Badbaadiyay Maanta',
-                      style: TextStyle(fontSize: 12, color: XakameTheme.textSecondary),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: XakameTheme.textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -552,14 +575,22 @@ class _InsightsScreenState extends State<InsightsScreen>
 
         const Text(
           'Barnaamijyada Maanta ugu Badan',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white70),
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: Colors.white70,
+          ),
         ),
         const SizedBox(height: 12),
 
         if (_dailyUsageList.isEmpty)
-          _buildEmptyCard('Maanta wax barnaamij ah ma aadan isticmaalin weli 👏')
+          _buildEmptyCard(
+            'Maanta wax barnaamij ah ma aadan isticmaalin weli 👏',
+          )
         else
-          ..._dailyUsageList.map((app) => _buildAppItem(app, _dailyTotalMs, provider: provider)),
+          ..._dailyUsageList.map(
+            (app) => _buildAppItem(app, _dailyTotalMs, provider: provider),
+          ),
         const SizedBox(height: 24),
       ],
     );
@@ -570,7 +601,9 @@ class _InsightsScreenState extends State<InsightsScreen>
     final dailyAverageMs = _weeklyTotalMs > 0 ? (_weeklyTotalMs / 7) : 0;
 
     return ListView(
-      physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
       children: [
         // Weekly Summary Cards
         Row(
@@ -650,10 +683,7 @@ class _InsightsScreenState extends State<InsightsScreen>
                 ],
               ),
               const SizedBox(height: 16),
-              SizedBox(
-                height: 180,
-                child: _buildBarChart(),
-              ),
+              SizedBox(height: 180, child: _buildBarChart()),
             ],
           ),
         ),
@@ -661,7 +691,11 @@ class _InsightsScreenState extends State<InsightsScreen>
 
         const Text(
           'Barnaamijyada Toddobaadkan ugu Badan',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white70),
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: Colors.white70,
+          ),
         ),
         const SizedBox(height: 12),
 
@@ -676,7 +710,9 @@ class _InsightsScreenState extends State<InsightsScreen>
 
   Widget _buildBarChart() {
     if (_weeklyDailyBreakdown.isEmpty) {
-      return const Center(child: Text('Xog lama hayo', style: TextStyle(color: Colors.white38)));
+      return const Center(
+        child: Text('Xog lama hayo', style: TextStyle(color: Colors.white38)),
+      );
     }
 
     double maxHours = 0;
@@ -708,9 +744,15 @@ class _InsightsScreenState extends State<InsightsScreen>
           ),
         ),
         titlesData: FlTitlesData(
-          leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          leftTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          rightTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
+          topTitles: const AxisTitles(
+            sideTitles: SideTitles(showTitles: false),
+          ),
           bottomTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
@@ -720,7 +762,9 @@ class _InsightsScreenState extends State<InsightsScreen>
                   return const SizedBox.shrink();
                 }
                 final day = _weeklyDailyBreakdown[index];
-                final shortLabel = TimeUtils.somaliWeekdayShort(day.date.weekday);
+                final shortLabel = TimeUtils.somaliWeekdayShort(
+                  day.date.weekday,
+                );
 
                 return Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -728,7 +772,9 @@ class _InsightsScreenState extends State<InsightsScreen>
                     shortLabel,
                     style: TextStyle(
                       color: day.isToday ? XakameTheme.amber : Colors.white54,
-                      fontWeight: day.isToday ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: day.isToday
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                       fontSize: 11,
                     ),
                   ),
@@ -771,11 +817,16 @@ class _InsightsScreenState extends State<InsightsScreen>
               BarChartRodData(
                 toY: hours,
                 width: 22,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(7)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(7),
+                ),
                 gradient: LinearGradient(
                   colors: day.isToday
                       ? [XakameTheme.amberLight, XakameTheme.amber]
-                      : [topColor.withValues(alpha: 0.9), botColor.withValues(alpha: 0.5)],
+                      : [
+                          topColor.withValues(alpha: 0.9),
+                          botColor.withValues(alpha: 0.5),
+                        ],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                 ),
@@ -797,20 +848,25 @@ class _InsightsScreenState extends State<InsightsScreen>
     num totalContextMs, {
     AppProvider? provider,
   }) {
-    final double percentage =
-        totalContextMs > 0 ? (app.totalTimeInForegroundMs / totalContextMs).clamp(0.0, 1.0) : 0.0;
+    final double percentage = totalContextMs > 0
+        ? (app.totalTimeInForegroundMs / totalContextMs).clamp(0.0, 1.0)
+        : 0.0;
     final int percentInt = (percentage * 100).round();
 
     final isMonitored =
-        provider != null && provider.blockedAppPackages.contains(app.packageName);
-    final limitMins =
-        isMonitored ? provider.getLimitForApp(app.packageName) : null;
-    final limitMs =
-        (limitMins != null && limitMins > 0) ? limitMins * 60 * 1000 : null;
+        provider != null &&
+        provider.blockedAppPackages.contains(app.packageName);
+    final limitMins = isMonitored
+        ? provider.getLimitForApp(app.packageName)
+        : null;
+    final limitMs = (limitMins != null && limitMins > 0)
+        ? limitMins * 60 * 1000
+        : null;
     final limitProgress = (limitMs != null && limitMs > 0)
         ? (app.totalTimeInForegroundMs / limitMs).clamp(0.0, 1.0)
         : null;
-    final isExceeded = limitMs != null && app.totalTimeInForegroundMs >= limitMs;
+    final isExceeded =
+        limitMs != null && app.totalTimeInForegroundMs >= limitMs;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -853,14 +909,19 @@ class _InsightsScreenState extends State<InsightsScreen>
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: isExceeded
                         ? XakameTheme.red.withValues(alpha: 0.2)
                         : Colors.white.withValues(alpha: 0.06),
                     borderRadius: BorderRadius.circular(8),
                     border: isExceeded
-                        ? Border.all(color: XakameTheme.red.withValues(alpha: 0.5))
+                        ? Border.all(
+                            color: XakameTheme.red.withValues(alpha: 0.5),
+                          )
                         : null,
                   ),
                   child: Text(
@@ -884,8 +945,9 @@ class _InsightsScreenState extends State<InsightsScreen>
                     style: TextStyle(
                       fontSize: 11,
                       color: isExceeded ? XakameTheme.red : Colors.white60,
-                      fontWeight:
-                          isExceeded ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: isExceeded
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                     ),
                   ),
                   Text(
@@ -909,8 +971,8 @@ class _InsightsScreenState extends State<InsightsScreen>
                     isExceeded
                         ? XakameTheme.red
                         : ((limitProgress ?? 0) > 0.8
-                            ? XakameTheme.amber
-                            : const Color(0xFF4ADE80)),
+                              ? XakameTheme.amber
+                              : const Color(0xFF4ADE80)),
                   ),
                 ),
               ),
@@ -926,7 +988,9 @@ class _InsightsScreenState extends State<InsightsScreen>
                   valueColor: AlwaysStoppedAnimation<Color>(
                     percentInt > 40
                         ? XakameTheme.zoneHeavy
-                        : (percentInt > 20 ? XakameTheme.zoneFair : XakameTheme.zoneGood),
+                        : (percentInt > 20
+                              ? XakameTheme.zoneFair
+                              : XakameTheme.zoneGood),
                   ),
                 ),
               ),

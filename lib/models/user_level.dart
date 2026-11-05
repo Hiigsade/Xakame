@@ -1,12 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/xakame_theme.dart';
 
-enum LevelTier {
-  baadidoon,
-  dadaale,
-  xakameeye,
-  halyey,
-}
+enum LevelTier { baadidoon, dadaale, xakameeye, halyey }
 
 class UserLevel {
   final LevelTier tier;
@@ -102,7 +97,8 @@ class UserLevel {
     } else if (averageDailyHours >= maxDailyHours) {
       hourProgress = 0.0;
     } else {
-      hourProgress = (maxDailyHours - averageDailyHours) /
+      hourProgress =
+          (maxDailyHours - averageDailyHours) /
           (maxDailyHours - next.maxDailyHours);
     }
 

@@ -1,7 +1,12 @@
 package com.example.casood
 
-import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Calendar
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -131,52 +136,6 @@ class MainActivity: FlutterActivity() {
                     }
                     result.success(null)
                 }
-                "isUninstallProtectionEnabled" -> {
-                    val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-                    val adminComponent = ComponentName(this, XakameDeviceAdminReceiver::class.java)
-                    val isActive = dpm.isAdminActive(adminComponent)
-                    result.success(isActive)
-                }
-                "toggleUninstallProtection" -> {
-                    val enable = call.argument<Boolean>("enable") ?: true
-                    val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-                    val adminComponent = ComponentName(this, XakameDeviceAdminReceiver::class.java)
-
-                    if (enable) {
-                        // Allow Settings for 60s so user can confirm system Device Admin prompt
-                        val bypassIntent = Intent(this, BlockerService::class.java).apply {
-                            action = "ALLOW_SETTINGS_TEMPORARILY"
-                            putExtra("seconds", 60)
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            startForegroundService(bypassIntent)
-                        } else {
-                            startService(bypassIntent)
-                        }
-
-                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
-                            putExtra(
-                                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                "Kani wuxuu ka hortagayaa in aad si fudud u tirtirto Xakame marka aad gaadho xadkaaga."
-                            )
-                        }
-                        startActivity(intent)
-                        result.success(true)
-                    } else {
-                        val isEnforcementActive = call.argument<Boolean>("isEnforcementActive") ?: false
-                        if (isEnforcementActive) {
-                            result.error("BLOCKED", "Ma damin kartid ilaalinta inta xadkaagu xiran yahay!", null)
-                        } else {
-                            try {
-                                dpm.removeActiveAdmin(adminComponent)
-                                result.success(false)
-                            } catch (e: Exception) {
-                                result.error("REMOVE_FAILED", e.localizedMessage, null)
-                            }
-                        }
-                    }
-                }
                 "stopMonitoring" -> {
                     val serviceIntent = Intent(this, BlockerService::class.java)
                     stopService(serviceIntent)
@@ -303,21 +262,36 @@ class MainActivity: FlutterActivity() {
                     result.success(null)
                 }
                 "getExactDeviceUsageStats" -> {
-                    val startMs = (call.argument<Number>("startTime"))?.toLong() ?: 0L
+                    var startMs = (call.argument<Number>("startTime"))?.toLong() ?: 0L
                     val endMs = (call.argument<Number>("endTime"))?.toLong() ?: System.currentTimeMillis()
+                    if (startMs <= 0L) {
+                        val cal = Calendar.getInstance().apply {
+                            set(Calendar.HOUR_OF_DAY, 0)
+                            set(Calendar.MINUTE, 0)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }
+                        startMs = cal.timeInMillis
+                    }
                     val usm = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
 
-                    try {
-                        val stats = UsageCalculator.calculateAllUsage(usm, startMs, endMs)
-                        val resultMap = mutableMapOf<String, Long>()
-                        for ((pkg, timeMs) in stats) {
-                            if (pkg.isNotEmpty() && timeMs > 0L) {
-                                resultMap[pkg] = timeMs
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            val stats = UsageCalculator.calculateAllUsage(usm, startMs, endMs)
+                            val resultMap = mutableMapOf<String, Long>()
+                            for ((pkg, timeMs) in stats) {
+                                if (pkg.isNotEmpty() && timeMs > 0L) {
+                                    resultMap[pkg] = timeMs
+                                }
+                            }
+                            withContext(Dispatchers.Main) {
+                                result.success(resultMap)
+                            }
+                        } catch (e: Exception) {
+                            withContext(Dispatchers.Main) {
+                                result.error("STATS_ERROR", e.localizedMessage, null)
                             }
                         }
-                        result.success(resultMap)
-                    } catch (e: Exception) {
-                        result.error("STATS_ERROR", e.localizedMessage, null)
                     }
                 }
                 else -> {

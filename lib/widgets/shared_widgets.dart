@@ -65,7 +65,10 @@ class _AnimatedPrimaryButtonState extends State<AnimatedPrimaryButton> {
           decoration: BoxDecoration(
             gradient: enabled
                 ? LinearGradient(
-                    colors: [btn, Color.lerp(btn, Colors.orange.shade900, 0.35)!],
+                    colors: [
+                      btn,
+                      Color.lerp(btn, Colors.orange.shade900, 0.35)!,
+                    ],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   )
@@ -87,7 +90,11 @@ class _AnimatedPrimaryButtonState extends State<AnimatedPrimaryButton> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (widget.icon != null) ...[
-                Icon(widget.icon, color: enabled ? XakameTheme.bg : Colors.white38, size: 20),
+                Icon(
+                  widget.icon,
+                  color: enabled ? XakameTheme.bg : Colors.white38,
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
               ],
               Text(
@@ -165,21 +172,28 @@ class ShimmerBox extends StatefulWidget {
 
   /// Full-width shimmer row helper.
   static Widget row({double height = 18, double borderRadius = 8}) =>
-      ShimmerBox(width: double.infinity, height: height, borderRadius: borderRadius);
+      ShimmerBox(
+        width: double.infinity,
+        height: height,
+        borderRadius: borderRadius,
+      );
 
   @override
   State<ShimmerBox> createState() => _ShimmerBoxState();
 }
 
-class _ShimmerBoxState extends State<ShimmerBox> with SingleTickerProviderStateMixin {
+class _ShimmerBoxState extends State<ShimmerBox>
+    with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
   late Animation<double> _anim;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))
-      ..repeat();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat();
     _anim = CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut);
   }
 
@@ -281,9 +295,10 @@ class _AnimatedCounterState extends State<AnimatedCounter>
   void initState() {
     super.initState();
     _ctrl = AnimationController(vsync: this, duration: widget.duration);
-    _anim = Tween<double>(begin: 0, end: widget.value).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeOut),
-    );
+    _anim = Tween<double>(
+      begin: 0,
+      end: widget.value,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
     _ctrl.forward();
   }
 
@@ -292,9 +307,10 @@ class _AnimatedCounterState extends State<AnimatedCounter>
     super.didUpdateWidget(old);
     if (old.value != widget.value) {
       _prev = old.value;
-      _anim = Tween<double>(begin: _prev, end: widget.value).animate(
-        CurvedAnimation(parent: _ctrl, curve: Curves.easeOut),
-      );
+      _anim = Tween<double>(
+        begin: _prev,
+        end: widget.value,
+      ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOut));
       _ctrl
         ..reset()
         ..forward();
@@ -311,10 +327,8 @@ class _AnimatedCounterState extends State<AnimatedCounter>
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _anim,
-      builder: (_, child) => Text(
-        widget.formatter(_anim.value),
-        style: widget.style,
-      ),
+      builder: (_, child) =>
+          Text(widget.formatter(_anim.value), style: widget.style),
     );
   }
 }
@@ -345,7 +359,11 @@ class ProgressRing extends StatelessWidget {
       width: size,
       height: size,
       child: CustomPaint(
-        painter: _RingPainter(progress: progress, color: color, strokeWidth: strokeWidth),
+        painter: _RingPainter(
+          progress: progress,
+          color: color,
+          strokeWidth: strokeWidth,
+        ),
         child: Center(child: center),
       ),
     );
@@ -357,7 +375,11 @@ class _RingPainter extends CustomPainter {
   final Color color;
   final double strokeWidth;
 
-  _RingPainter({required this.progress, required this.color, required this.strokeWidth});
+  _RingPainter({
+    required this.progress,
+    required this.color,
+    required this.strokeWidth,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -431,7 +453,13 @@ class StatTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(label, style: const TextStyle(fontSize: 12, color: XakameTheme.textSecondary)),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              color: XakameTheme.textSecondary,
+            ),
+          ),
         ],
       ),
     );
@@ -536,19 +564,27 @@ class UsageRingCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   'ka ${goalHours}h oo ka mid ah xadkaaga maalinlaha ah',
-                  style: const TextStyle(fontSize: 12, color: XakameTheme.textSecondary),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: XakameTheme.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
                           colors: [Color(0x38FF8F00), Color(0x20FF5722)],
                         ),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.orange.withValues(alpha: 0.4)),
+                        border: Border.all(
+                          color: Colors.orange.withValues(alpha: 0.4),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -635,10 +671,7 @@ class _StaggeredEntranceState extends State<StaggeredEntrance>
       builder: (context, child) {
         return Opacity(
           opacity: _fade.value,
-          child: Transform.translate(
-            offset: _slide.value,
-            child: child,
-          ),
+          child: Transform.translate(offset: _slide.value, child: child),
         );
       },
       child: widget.child,

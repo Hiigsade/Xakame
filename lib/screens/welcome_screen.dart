@@ -91,10 +91,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                         ],
                       ),
                       child: const Center(
-                        child: _WavingHandIcon(
-                          color: XakameTheme.bg,
-                          size: 48,
-                        ),
+                        child: _WavingHandIcon(color: XakameTheme.bg, size: 48),
                       ),
                     ),
                   ),
@@ -180,10 +177,7 @@ class _WavingHandIcon extends StatefulWidget {
   final double size;
   final Color color;
 
-  const _WavingHandIcon({
-    required this.size,
-    required this.color,
-  });
+  const _WavingHandIcon({required this.size, required this.color});
 
   @override
   State<_WavingHandIcon> createState() => _WavingHandIconState();
@@ -206,28 +200,38 @@ class _WavingHandIconState extends State<_WavingHandIcon>
     // tilt left -> tilt right -> tilt left -> tilt right -> settle
     _waveAnimation = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween<double>(begin: 0.0, end: -0.28)
-            .chain(CurveTween(curve: Curves.easeInOut)),
+        tween: Tween<double>(
+          begin: 0.0,
+          end: -0.28,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 15,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: -0.28, end: 0.28)
-            .chain(CurveTween(curve: Curves.easeInOut)),
+        tween: Tween<double>(
+          begin: -0.28,
+          end: 0.28,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 25,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 0.28, end: -0.22)
-            .chain(CurveTween(curve: Curves.easeInOut)),
+        tween: Tween<double>(
+          begin: 0.28,
+          end: -0.22,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 25,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: -0.22, end: 0.15)
-            .chain(CurveTween(curve: Curves.easeInOut)),
+        tween: Tween<double>(
+          begin: -0.22,
+          end: 0.15,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 20,
       ),
       TweenSequenceItem(
-        tween: Tween<double>(begin: 0.15, end: 0.0)
-            .chain(CurveTween(curve: Curves.easeInOut)),
+        tween: Tween<double>(
+          begin: 0.15,
+          end: 0.0,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 15,
       ),
     ]).animate(_controller);

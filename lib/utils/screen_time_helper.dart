@@ -55,10 +55,9 @@ class ScreenTimeHelper {
     if (endMs <= startMs || rawEvents.isEmpty) return usageMap;
 
     // Filter noise and sort chronologically
-    final events = rawEvents
-        .where((e) => !isSystemNoise(e.packageName))
-        .toList()
-      ..sort((a, b) => a.timeStampMs.compareTo(b.timeStampMs));
+    final events =
+        rawEvents.where((e) => !isSystemNoise(e.packageName)).toList()
+          ..sort((a, b) => a.timeStampMs.compareTo(b.timeStampMs));
 
     String? activePackage;
     String? lastForegroundPackage;
@@ -178,8 +177,10 @@ class ScreenTimeHelper {
       try {
         // Look back 6 hours before start to capture any app running across the 12:00 AM midnight boundary
         final lookbackStart = start.subtract(const Duration(hours: 6));
-        final List<EventUsageInfo> events =
-            await UsageStats.queryEvents(lookbackStart, end);
+        final List<EventUsageInfo> events = await UsageStats.queryEvents(
+          lookbackStart,
+          end,
+        );
 
         if (events.isNotEmpty) {
           final parsedEvents = <ParsedUsageEvent>[];
@@ -195,11 +196,13 @@ class ScreenTimeHelper {
             final time = int.tryParse(timeStr);
             if (type == null || time == null) continue;
 
-            parsedEvents.add(ParsedUsageEvent(
-              packageName: pkg,
-              eventType: type,
-              timeStampMs: time,
-            ));
+            parsedEvents.add(
+              ParsedUsageEvent(
+                packageName: pkg,
+                eventType: type,
+                timeStampMs: time,
+              ),
+            );
           }
 
           usageMap = reconstructUsageFromEvents(
@@ -233,7 +236,9 @@ class ScreenTimeHelper {
             }
           }
         } catch (e) {
-          debugPrint('[ScreenTimeHelper] native getExactDeviceUsageStats fallback error: $e');
+          debugPrint(
+            '[ScreenTimeHelper] native getExactDeviceUsageStats fallback error: $e',
+          );
         }
       }
 
@@ -276,7 +281,10 @@ class ScreenTimeHelper {
         todayMidnight.year,
         todayMidnight.month,
         todayMidnight.day - i,
-        0, 0, 0, 0,
+        0,
+        0,
+        0,
+        0,
       );
       final end = (i == 0)
           ? now
@@ -288,12 +296,14 @@ class ScreenTimeHelper {
         dayTotalMs += ms;
       }
 
-      results.add(DayUsageSummary(
-        date: start,
-        totalTimeMs: dayTotalMs,
-        isToday: (i == 0),
-        appTimes: appTimes,
-      ));
+      results.add(
+        DayUsageSummary(
+          date: start,
+          totalTimeMs: dayTotalMs,
+          isToday: (i == 0),
+          appTimes: appTimes,
+        ),
+      );
     }
 
     num weeklyTotalMs = 0;
@@ -310,7 +320,9 @@ class ScreenTimeHelper {
 
   /// Deterministically aggregates weekly app times from the daily breakdowns.
   /// Ensures Weekly App Sum == Sum of Daily Breakdown Bars == Weekly Total.
-  static Map<String, num> aggregateWeeklyAppTimes(List<DayUsageSummary> breakdown) {
+  static Map<String, num> aggregateWeeklyAppTimes(
+    List<DayUsageSummary> breakdown,
+  ) {
     final Map<String, num> weeklyMap = {};
     for (final day in breakdown) {
       for (final entry in day.appTimes.entries) {

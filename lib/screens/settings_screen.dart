@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -10,8 +9,6 @@ import '../widgets/app_icon_image.dart';
 import 'app_selection_screen.dart';
 import 'welcome_screen.dart';
 import 'debug_screen.dart';
-import '../services/supabase_service.dart';
-import 'auth_screen.dart';
 
 /// Screen: Settings – reorganized with battery options in Advanced section.
 class SettingsScreen extends StatefulWidget {
@@ -21,72 +18,10 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObserver {
+class _SettingsScreenState extends State<SettingsScreen> {
   int _debugTapCount = 0;
   DateTime? _lastTapTime;
   bool _advancedExpanded = false;
-  bool _uninstallProtectionActive = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _checkUninstallProtection();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _checkUninstallProtection();
-    }
-  }
-
-  Future<void> _checkUninstallProtection() async {
-    final active = await BlockerService.isUninstallProtectionEnabled();
-    if (mounted) {
-      setState(() => _uninstallProtectionActive = active);
-    }
-  }
-
-  Future<void> _handleToggleUninstallProtection(AppProvider provider, bool value) async {
-    final isEnforcementActive = provider.isFocusActive;
-
-    if (!value && isEnforcementActive) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Ma damin kartid ilaalinta inta xadkaagu xiran yahay!'),
-          backgroundColor: XakameTheme.red,
-          duration: Duration(seconds: 3),
-        ),
-      );
-      return;
-    }
-
-    try {
-      await BlockerService.toggleUninstallProtection(
-        enable: value,
-        isEnforcementActive: isEnforcementActive,
-      );
-      await _checkUninstallProtection();
-    } on PlatformException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message ?? 'Ma damin kartid ilaalinta inta xadkaagu xiran yahay!'),
-            backgroundColor: XakameTheme.red,
-            duration: const Duration(seconds: 3),
-          ),
-        );
-        await _checkUninstallProtection();
-      }
-    }
-  }
 
   void _handleVersionTap() {
     final now = DateTime.now();
@@ -138,8 +73,6 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                 style: const TextStyle(fontSize: 13, color: Colors.white54),
               ),
               const SizedBox(height: 24),
-
-              _buildAccountSection(context, provider),
 
               // ── Blocked Apps ──
               _sectionHeader('🚫 App-yada Xanniban'),
@@ -257,13 +190,17 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
               GlassCard(
                 padding: EdgeInsets.zero,
                 child: Theme(
-                  data: Theme.of(context).copyWith(
-                    dividerColor: Colors.transparent,
-                  ),
+                  data: Theme.of(
+                    context,
+                  ).copyWith(dividerColor: Colors.transparent),
                   child: ExpansionTile(
                     initiallyExpanded: _advancedExpanded,
-                    onExpansionChanged: (v) => setState(() => _advancedExpanded = v),
-                    tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    onExpansionChanged: (v) =>
+                        setState(() => _advancedExpanded = v),
+                    tilePadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
                     childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     title: const Text(
                       'Xulashooyinka Horumarsan',
@@ -294,13 +231,24 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                         children: [
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed: () => BlockerService.requestIgnoreBatteryOptimizations(),
-                              icon: const Icon(Icons.battery_charging_full_rounded, size: 16),
-                              label: const Text('Furo Xayiraadda Batariga', style: TextStyle(fontSize: 11.5)),
+                              onPressed: () =>
+                                  BlockerService.requestIgnoreBatteryOptimizations(),
+                              icon: const Icon(
+                                Icons.battery_charging_full_rounded,
+                                size: 16,
+                              ),
+                              label: const Text(
+                                'Furo Xayiraadda Batariga',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: Colors.tealAccent,
-                                side: const BorderSide(color: Colors.tealAccent),
-                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                side: const BorderSide(
+                                  color: Colors.tealAccent,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(10),
                                 ),
@@ -310,13 +258,24 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                           const SizedBox(width: 8),
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed: () => BlockerService.openAutoStartSettings(),
-                              icon: const Icon(Icons.flash_on_rounded, size: 16),
-                              label: const Text('Auto-Start', style: TextStyle(fontSize: 11.5)),
+                              onPressed: () =>
+                                  BlockerService.openAutoStartSettings(),
+                              icon: const Icon(
+                                Icons.flash_on_rounded,
+                                size: 16,
+                              ),
+                              label: const Text(
+                                'Auto-Start',
+                                style: TextStyle(fontSize: 11.5),
+                              ),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: XakameTheme.amber,
-                                side: const BorderSide(color: XakameTheme.amber),
-                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                side: const BorderSide(
+                                  color: XakameTheme.amber,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(10),
                                 ),
@@ -324,64 +283,6 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.04),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: _uninstallProtectionActive
-                                ? XakameTheme.green.withValues(alpha: 0.3)
-                                : Colors.white10,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: _uninstallProtectionActive
-                                    ? XakameTheme.green.withValues(alpha: 0.15)
-                                    : Colors.white.withValues(alpha: 0.05),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                Icons.shield_rounded,
-                                size: 20,
-                                color: _uninstallProtectionActive ? XakameTheme.green : Colors.white38,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: const [
-                                  Text(
-                                    'Ilaalinta Tirtiridda App-ka (Uninstall Lock)',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    'Ka hortag in Xakame la tirtiro marka xadkaagu dhammaado.',
-                                    style: TextStyle(color: Colors.white54, fontSize: 11),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Switch(
-                              value: _uninstallProtectionActive,
-                              activeThumbColor: XakameTheme.green,
-                              onChanged: (v) => _handleToggleUninstallProtection(provider, v),
-                            ),
-                          ],
-                        ),
                       ),
                     ],
                   ),
@@ -397,7 +298,10 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
                       behavior: HitTestBehavior.opaque,
                       onTap: _handleVersionTap,
                       child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
                         child: Text(
                           'Xakame v1.0.0',
                           style: TextStyle(color: Colors.white24, fontSize: 12),
@@ -420,131 +324,6 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           ),
         );
       },
-    );
-  }
-
-  Widget _buildAccountSection(BuildContext context, AppProvider provider) {
-    final supabase = SupabaseService();
-    final isLoggedIn = supabase.isLoggedIn;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _sectionHeader('☁️ Akoonka & Cloud Backup'),
-        const SizedBox(height: 12),
-        GlassCard(
-          padding: const EdgeInsets.all(16),
-          child: isLoggedIn
-              ? Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: XakameTheme.green.withValues(alpha: 0.15),
-                        border: Border.all(color: XakameTheme.green.withValues(alpha: 0.4)),
-                      ),
-                      child: Icon(Icons.cloud_done_rounded, color: XakameTheme.green, size: 22),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                supabase.userPhone,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: XakameTheme.green.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  'Ku Xiran',
-                                  style: TextStyle(color: XakameTheme.green, fontSize: 10, fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Xadkaaga iyo streak-gaagu waxay ku badbaadsan yihiin Cloud-ka.',
-                            style: TextStyle(color: Colors.white54, fontSize: 11),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.logout_rounded, color: Colors.white38, size: 20),
-                      tooltip: 'Ka Bax',
-                      onPressed: () async {
-                        await supabase.signOut();
-                        setState(() {});
-                      },
-                    ),
-                  ],
-                )
-              : Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: XakameTheme.amber.withValues(alpha: 0.15),
-                        border: Border.all(color: XakameTheme.amber.withValues(alpha: 0.4)),
-                      ),
-                      child: const Icon(Icons.cloud_off_rounded, color: XakameTheme.amber, size: 22),
-                    ),
-                    const SizedBox(width: 14),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Bilaa Akoon',
-                            style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
-                          ),
-                          SizedBox(height: 4),
-                          Text(
-                            'Ku xiro lambarkaaga si aad u badbaadiso xogtaada.',
-                            style: TextStyle(color: Colors.white54, fontSize: 11),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ElevatedButton(
-                      onPressed: () async {
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const AuthScreen(isFromOnboarding: false)),
-                        );
-                        setState(() {});
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: XakameTheme.amber,
-                        foregroundColor: Colors.black,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        elevation: 0,
-                      ),
-                      child: const Text('Gal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                    ),
-                  ],
-                ),
-        ),
-        const SizedBox(height: 24),
-      ],
     );
   }
 

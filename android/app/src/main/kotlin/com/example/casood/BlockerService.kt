@@ -20,6 +20,22 @@ import androidx.core.app.NotificationCompat
 import java.util.Calendar
 
 class BlockerService : Service() {
+    companion object {
+        @Volatile var isEnforcementStateActive = false
+        @Volatile var isXakameSettingsBlocked = false
+
+        fun isEnforcementActive(context: Context): Boolean {
+            if (isEnforcementStateActive) return true
+            val prefs = context.getSharedPreferences("xakame_blocker_prefs", Context.MODE_PRIVATE)
+            val isFocus = prefs.getBoolean("is_focus_active", false)
+            val focusEnd = prefs.getLong("focus_end_time_ms", 0L)
+            val now = System.currentTimeMillis()
+            if (isFocus && (focusEnd <= 0L || now < focusEnd)) return true
+            return prefs.getBoolean("is_any_limit_exceeded", false)
+        }
+    }
+
+    @Volatile private var isFastCheckScheduled = false
     // Dedicated background thread for monitoring loop to eliminate main thread lag & UI stutter
     private var monitoringThread: HandlerThread? = null
     private var monitoringHandler: Handler? = null
@@ -75,6 +91,8 @@ class BlockerService : Service() {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
                     monitoringHandler?.removeCallbacks(checkRunnable)
+                    monitoringHandler?.removeCallbacks(fastCheckRunnable)
+                    isFastCheckScheduled = false
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     isScreenInteractive = true
@@ -114,6 +132,61 @@ class BlockerService : Service() {
                     monitoringHandler?.removeCallbacks(checkRunnable)
                     monitoringHandler?.post(checkRunnable)
                 }
+            }
+        }
+    }
+
+    private val fastCheckRunnable = object : Runnable {
+        override fun run() {
+            isFastCheckScheduled = false
+            if (!isScreenInteractive) return
+            val now = System.currentTimeMillis()
+            val isFocusEnforced = isFocusActive && (focusEndTimeMs <= 0L || now < focusEndTimeMs)
+            val isLimitEnforced = isAnyBlockedAppLimitExceeded()
+            val isProtectionActive = isFocusEnforced || isLimitEnforced
+            isEnforcementStateActive = isProtectionActive
+
+            if (isProtectionActive && now >= allowSettingsUntilTimestamp) {
+                try {
+                    val events = usageStatsManager.queryEvents(now - 1500L, now)
+                    val event = UsageEvents.Event()
+                    var detectedUninstaller = false
+                    var uninstallerPkg = "com.android.packageinstaller"
+                    while (events.hasNextEvent()) {
+                        events.getNextEvent(event)
+                        if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                            event.eventType == 1 /* MOVE_TO_FOREGROUND */) {
+                            if (isUninstallerApp(event.packageName, event.className)) {
+                                detectedUninstaller = true
+                                uninstallerPkg = event.packageName
+                                break
+                            }
+                        }
+                    }
+
+                    if (detectedUninstaller) {
+                        // Collapse uninstaller immediately to home screen before quick-tap
+                        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                            addCategory(Intent.CATEGORY_HOME)
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                        }
+                        startActivity(homeIntent)
+
+                        if (!isOverlayVisible()) {
+                            launchHardLock(
+                                blockedPkg = uninstallerPkg,
+                                usageMs = 0L,
+                                isSettings = true,
+                                isUninstall = true
+                            )
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+
+            if (isProtectionActive && isScreenInteractive) {
+                isFastCheckScheduled = true
+                monitoringHandler?.postDelayed(this, 150L)
             }
         }
     }
@@ -388,7 +461,7 @@ class BlockerService : Service() {
         isUninstall: Boolean = false
     ) {
         val now = System.currentTimeMillis()
-        if (now - lastOverlayLaunchTime < 1000L) return
+        if (!isUninstall && now - lastOverlayLaunchTime < 1000L) return
         lastOverlayLaunchTime = now
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
@@ -472,8 +545,14 @@ class BlockerService : Service() {
 
         val isFocusEnforced = isFocusActive && (focusEndTimeMs <= 0L || now < focusEndTimeMs)
         val isLimitEnforced = isAnyBlockedAppLimitExceeded()
-        val hasBlockedApps = blockedPackages.isNotEmpty()
-        val isProtectionActive = isFocusEnforced || isLimitEnforced || hasBlockedApps
+        val isProtectionActive = isFocusEnforced || isLimitEnforced
+        isEnforcementStateActive = isProtectionActive
+        prefs.edit().putBoolean("is_any_limit_exceeded", isLimitEnforced).apply()
+
+        if (isProtectionActive && isScreenInteractive && !isFastCheckScheduled) {
+            isFastCheckScheduled = true
+            monitoringHandler?.post(fastCheckRunnable)
+        }
 
         // ── Automatic Package Installer / Uninstaller Interception ──
         if (isUninstallerApp(fgPkg, fgCls)) {
@@ -617,37 +696,9 @@ class BlockerService : Service() {
     }
 
     private fun isDangerousSettingsSubScreen(packageName: String, className: String?, now: Long): Boolean {
-        val pkg = packageName.lowercase()
-        val isSettingsTargetPkg = pkg == "com.android.settings" ||
-                                  pkg == "com.google.android.settings" ||
-                                  pkg == "com.google.android.permissioncontroller" ||
-                                  pkg == "com.android.permissioncontroller" ||
-                                  pkg == "com.miui.permcenter" ||
-                                  pkg == "com.samsung.android.lool"
-        if (!isSettingsTargetPkg) {
-            return false
-        }
-
-        // Dedicated permission controllers are 100% permission manipulation
-        if (pkg == "com.google.android.permissioncontroller" ||
-            pkg == "com.android.permissioncontroller" ||
-            pkg == "com.miui.permcenter") {
-            return true
-        }
-
-        if (className.isNullOrEmpty()) {
-            return true
-        }
-
-        val cls = className.lowercase()
-
-        // Allow ONLY the top-level main settings list / landing page
-        if (isMainSettingsHomepage(cls)) {
-            return false
-        }
-
-        // Any sub-screen, search, or deep-link in Settings (Apps list, Xakame App Info, Appear on top, etc.) is blocked!
-        return true
+        // ULTRA-SURGICAL: Intercept ONLY Xakame's own App Info / Permission / Overlay screen!
+        // Display, Sound, Wi-Fi, and other apps' settings are 100% allowed.
+        return isXakameSettingsBlocked
     }
 
     private fun isMainSettingsHomepage(cls: String): Boolean {

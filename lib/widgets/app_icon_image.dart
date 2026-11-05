@@ -51,7 +51,9 @@ class AppIconImage extends StatelessWidget {
   Widget build(BuildContext context) {
     final Uint8List? cachedBytes = (icon is Uint8List)
         ? (icon as Uint8List)
-        : (packageName != null ? AppIconCache.instance.getIcon(packageName!) : null);
+        : (packageName != null
+              ? AppIconCache.instance.getIcon(packageName!)
+              : null);
 
     return RepaintBoundary(
       child: ClipRRect(
@@ -66,11 +68,7 @@ class AppIconImage extends StatelessWidget {
                 cacheWidth: (size * 2).round(),
                 cacheHeight: (size * 2).round(),
               )
-            : Icon(
-                Icons.android,
-                size: size,
-                color: Colors.white54,
-              ),
+            : Icon(Icons.android, size: size, color: Colors.white54),
       ),
     );
   }

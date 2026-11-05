@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -33,7 +34,19 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadData();
+
+    // 1. Instant synchronous first render from local cache (<10ms)
+    final storage = context.read<AppProvider>().storage;
+    final cachedTimes = storage.getCachedTodayAppUsage();
+    final cachedTotal = storage.getCachedTodayTotalUsageMs();
+    if (cachedTimes != null) {
+      _dailyTotalMs = cachedTotal;
+      _populateFromTimes(cachedTimes);
+      _isLoading = false;
+    }
+
+    // 2. Non-blocking background refresh
+    _refreshUsageStatsInBackground();
   }
 
   @override
@@ -44,11 +57,47 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _loadData();
+    if (state == AppLifecycleState.resumed) {
+      _refreshUsageStatsInBackground();
+    }
   }
 
-  Future<void> _loadData() async {
+  void _populateFromTimes(Map<String, num> times) {
+    final provider = context.read<AppProvider>();
+    num total = 0;
+    final sorted = times.entries.where((e) => e.value >= 1000).toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    for (var e in sorted) {
+      total += e.value;
+    }
+
+    final all = sorted.map((e) {
+      final pkg = e.key;
+      final cachedApp = provider.getAppInfo(pkg);
+      final name =
+          cachedApp?.name ??
+          AppIconCache.instance.getName(pkg) ??
+          pkg.split('.').last;
+      final icon = cachedApp?.icon ?? AppIconCache.instance.getIcon(pkg);
+      return _AppPreview(
+        packageName: pkg,
+        name: name,
+        icon: icon,
+        timeMs: e.value,
+      );
+    }).toList();
+
+    _dailyTotalMs = total;
+    _topApps = all.take(3).toList();
+    _allApps = all;
+  }
+
+  Future<void> _refreshUsageStatsInBackground() async {
     try {
+      final provider = context.read<AppProvider>();
+      unawaited(provider.applyPendingAppChangesIfDue());
+
       final times = await ScreenTimeHelper.getForegroundTimes(
         startDate: TimeUtils.startOfToday,
         endDate: DateTime.now(),
@@ -56,43 +105,24 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
 
       if (!mounted) return;
 
-      final provider = context.read<AppProvider>();
-      await provider.applyPendingAppChangesIfDue();
-      final appsCache = await provider.getApps();
-      final appMap = {for (var a in appsCache) a.packageName: a};
-
       num total = 0;
-      final sorted = times.entries
-          .where((e) => e.value >= 1000)
-          .toList()
-        ..sort((a, b) => b.value.compareTo(a.value));
+      times.forEach((_, v) {
+        if (v >= 1000) total += v;
+      });
 
-      for (var e in sorted) {
-        total += e.value;
-      }
-
-      final all = sorted.map((e) {
-        final info = appMap[e.key];
-        return _AppPreview(
-          packageName: e.key,
-          name: info?.name ?? e.key.split('.').last,
-          icon: info?.icon,
-          timeMs: e.value,
-        );
-      }).toList();
-
-      final top = all.take(3).toList();
+      final storage = provider.storage;
+      await storage.saveTodayUsageCache(total, times);
 
       if (mounted) {
         setState(() {
-          _dailyTotalMs = total;
-          _topApps = top;
-          _allApps = all;
+          _populateFromTimes(times);
           _isLoading = false;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted && _allApps.isEmpty) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -122,18 +152,17 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       backgroundColor: Colors.transparent,
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: _loadData,
+          onRefresh: _refreshUsageStatsInBackground,
           color: XakameTheme.amber,
           backgroundColor: XakameTheme.surface,
           child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             children: [
               // ── Greeting ──
-              StaggeredEntrance(
-                index: 0,
-                child: _buildGreeting(provider),
-              ),
+              StaggeredEntrance(index: 0, child: _buildGreeting(provider)),
               const SizedBox(height: 20),
 
               // ── Usage Ring Card ──
@@ -183,7 +212,10 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                         },
                         child: const Text(
                           'Arag dhammaan →',
-                          style: TextStyle(color: XakameTheme.amber, fontSize: 12),
+                          style: TextStyle(
+                            color: XakameTheme.amber,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                     ),
@@ -199,64 +231,81 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                             ),
                           )
                         : _topApps.isEmpty
-                            ? GlassCard(
-                                padding: const EdgeInsets.all(24),
-                                child: Center(
-                                  child: Column(
-                                    children: const [
-                                      Icon(Icons.celebration_rounded, color: XakameTheme.amber, size: 36),
-                                      SizedBox(height: 10),
-                                      Text(
-                                        'Weli maanta wax app ah ma aadan furin 👏',
-                                        style: TextStyle(color: Colors.white70, fontSize: 13),
-                                        textAlign: TextAlign.center,
-                                      ),
-                                    ],
+                        ? GlassCard(
+                            padding: const EdgeInsets.all(24),
+                            child: Center(
+                              child: Column(
+                                children: const [
+                                  Icon(
+                                    Icons.celebration_rounded,
+                                    color: XakameTheme.amber,
+                                    size: 36,
                                   ),
-                                ),
-                              )
-                            : Column(
-                                children: [
-                                  ..._topApps.map(_buildTopAppRow),
-                                  if (_allApps.isNotEmpty) ...[
-                                    const SizedBox(height: 4),
-                                    OutlinedButton.icon(
-                                      onPressed: () {
-                                        AppSoundService.playClick();
-                                        _showAllAppsSheet();
-                                      },
-                                      icon: const Icon(Icons.apps_rounded, size: 18, color: XakameTheme.amber),
-                                      label: const Text(
-                                        'Eeg dhammaan app-yada aad isticmaashay',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: Colors.white,
-                                        side: BorderSide(color: XakameTheme.amber.withValues(alpha: 0.35)),
-                                        backgroundColor: Colors.white.withValues(alpha: 0.04),
-                                        minimumSize: const Size(double.infinity, 48),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(14),
-                                        ),
-                                      ),
+                                  SizedBox(height: 10),
+                                  Text(
+                                    'Weli maanta wax app ah ma aadan furin 👏',
+                                    style: TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 13,
                                     ),
-                                  ],
+                                    textAlign: TextAlign.center,
+                                  ),
                                 ],
                               ),
+                            ),
+                          )
+                        : Column(
+                            children: [
+                              ..._topApps.map(_buildTopAppRow),
+                              if (_allApps.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                OutlinedButton.icon(
+                                  onPressed: () {
+                                    AppSoundService.playClick();
+                                    _showAllAppsSheet();
+                                  },
+                                  icon: const Icon(
+                                    Icons.apps_rounded,
+                                    size: 18,
+                                    color: XakameTheme.amber,
+                                  ),
+                                  label: const Text(
+                                    'Eeg dhammaan app-yada aad isticmaashay',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.white,
+                                    side: BorderSide(
+                                      color: XakameTheme.amber.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                    ),
+                                    backgroundColor: Colors.white.withValues(
+                                      alpha: 0.04,
+                                    ),
+                                    minimumSize: const Size(
+                                      double.infinity,
+                                      48,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                   ],
                 ),
               ),
               const SizedBox(height: 28),
 
               // ── Focus CTA ──
-              StaggeredEntrance(
-                index: 3,
-                child: _buildFocusCTA(),
-              ),
+              StaggeredEntrance(index: 3, child: _buildFocusCTA()),
               const SizedBox(height: 24),
             ],
           ),
@@ -283,7 +332,10 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
             const SizedBox(height: 4),
             Text(
               _todayLabel(),
-              style: const TextStyle(fontSize: 12, color: XakameTheme.textSecondary),
+              style: const TextStyle(
+                fontSize: 12,
+                color: XakameTheme.textSecondary,
+              ),
             ),
           ],
         ),
@@ -293,7 +345,11 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
             color: XakameTheme.amber.withValues(alpha: 0.12),
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.wb_sunny_rounded, color: XakameTheme.amber, size: 22),
+          child: const Icon(
+            Icons.wb_sunny_rounded,
+            color: XakameTheme.amber,
+            size: 22,
+          ),
         ),
       ],
     );
@@ -302,8 +358,18 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   String _todayLabel() {
     final now = DateTime.now();
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return 'Maanta: ${now.day} ${months[now.month - 1]} ${now.year}';
   }
@@ -402,7 +468,10 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                       ],
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white70,
+                      ),
                       onPressed: () => Navigator.pop(ctx),
                     ),
                   ],
@@ -415,11 +484,18 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: const [
-                            Icon(Icons.inbox_rounded, color: Colors.white38, size: 48),
+                            Icon(
+                              Icons.inbox_rounded,
+                              color: Colors.white38,
+                              size: 48,
+                            ),
                             SizedBox(height: 12),
                             Text(
                               'Maanta wax barnaamij ah ma aadan isticmaalin weli.',
-                              style: TextStyle(color: Colors.white60, fontSize: 13),
+                              style: TextStyle(
+                                color: Colors.white60,
+                                fontSize: 13,
+                              ),
                             ),
                           ],
                         ),
@@ -440,7 +516,10 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                             child: Container(
                               margin: const EdgeInsets.only(bottom: 8),
                               child: GlassCard(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 11,
+                                ),
                                 child: Row(
                                   children: [
                                     AppIconImage(
@@ -451,7 +530,8 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           Text(
                                             app.name,
@@ -530,7 +610,11 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                 color: XakameTheme.amber.withValues(alpha: 0.15),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.shield_rounded, color: XakameTheme.amber, size: 26),
+              child: const Icon(
+                Icons.shield_rounded,
+                color: XakameTheme.amber,
+                size: 26,
+              ),
             ),
             const SizedBox(width: 16),
             const Expanded(
@@ -548,12 +632,19 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                   SizedBox(height: 3),
                   Text(
                     'Xakamee waqtigaaga. Ilaali ballantaada.',
-                    style: TextStyle(fontSize: 12, color: XakameTheme.textSecondary),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: XakameTheme.textSecondary,
+                    ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.arrow_forward_ios_rounded, color: XakameTheme.amber, size: 16),
+            const Icon(
+              Icons.arrow_forward_ios_rounded,
+              color: XakameTheme.amber,
+              size: 16,
+            ),
           ],
         ),
       ),
@@ -566,5 +657,10 @@ class _AppPreview {
   final String name;
   final dynamic icon;
   final num timeMs;
-  const _AppPreview({required this.packageName, required this.name, this.icon, required this.timeMs});
+  const _AppPreview({
+    required this.packageName,
+    required this.name,
+    this.icon,
+    required this.timeMs,
+  });
 }

@@ -7,7 +7,7 @@ import '../services/sound_service.dart';
 import '../theme/xakame_theme.dart';
 import '../services/blocker_service.dart';
 import '../widgets/app_icon_image.dart';
-import 'auth_screen.dart';
+import 'home_screen.dart';
 
 class AppSelectionScreen extends StatefulWidget {
   final int? hoursPerDay;
@@ -95,7 +95,9 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
       List<AppInfo> apps = await provider.getApps();
 
       // Filter out essential emergency, phone dialer, and system apps
-      apps = apps.where((app) => !isCriticalSystemApp(app.packageName, app.name)).toList();
+      apps = apps
+          .where((app) => !isCriticalSystemApp(app.packageName, app.name))
+          .toList();
 
       // Sort alphabetically
       apps.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
@@ -162,15 +164,17 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                       selectedColor: XakameTheme.amber,
                       labelStyle: TextStyle(
                         color: isSelected ? Colors.black : Colors.white,
-                        fontWeight:
-                            isSelected ? FontWeight.bold : FontWeight.normal,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.normal,
                       ),
                       backgroundColor: Colors.grey[800],
                       onSelected: (_) {
                         Navigator.pop(ctx);
                         if (mins == currentLimit) return;
                         final isInitialOnboarding =
-                            widget.goal != null || !provider.storage.onboardingComplete;
+                            widget.goal != null ||
+                            !provider.storage.onboardingComplete;
                         if (isInitialOnboarding || mins < currentLimit) {
                           AppSoundService.playSelection();
                           provider.setAppLimit(app.packageName, mins);
@@ -354,10 +358,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                   ),
                   child: const Text(
                     'Haye, Jadwalee Berri',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -372,10 +373,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                   ),
                   child: const Text(
                     'Iska Daa (Ilaali Xadka)',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
@@ -454,8 +452,8 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                             final isBlocked = blockedPackages.contains(
                               app.packageName,
                             );
-                            final pendingChange =
-                                provider.getPendingChangeForApp(app.packageName);
+                            final pendingChange = provider
+                                .getPendingChangeForApp(app.packageName);
 
                             return ListTile(
                               leading: AppIconImage(
@@ -493,13 +491,16 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                                           vertical: 3,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: XakameTheme.amber
-                                              .withValues(alpha: 0.15),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
+                                          color: XakameTheme.amber.withValues(
+                                            alpha: 0.15,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                           border: Border.all(
-                                            color: XakameTheme.amber
-                                                .withValues(alpha: 0.4),
+                                            color: XakameTheme.amber.withValues(
+                                              alpha: 0.4,
+                                            ),
                                           ),
                                         ),
                                         child: Row(
@@ -538,12 +539,14 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                                         vertical: 4,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFF59E0B)
-                                            .withValues(alpha: 0.12),
+                                        color: const Color(
+                                          0xFFF59E0B,
+                                        ).withValues(alpha: 0.12),
                                         borderRadius: BorderRadius.circular(8),
                                         border: Border.all(
-                                          color: const Color(0xFFF59E0B)
-                                              .withValues(alpha: 0.35),
+                                          color: const Color(
+                                            0xFFF59E0B,
+                                          ).withValues(alpha: 0.35),
                                         ),
                                       ),
                                       child: Row(
@@ -562,19 +565,23 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                                           InkWell(
                                             onTap: () async {
                                               AppSoundService.playClick();
-                                              await provider.cancelPendingChange(
-                                                  app.packageName);
+                                              await provider
+                                                  .cancelPendingChange(
+                                                    app.packageName,
+                                                  );
                                               if (context.mounted) {
-                                                ScaffoldMessenger.of(context)
-                                                    .showSnackBar(
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
                                                   const SnackBar(
                                                     content: Text(
                                                       'Isbeddelkii berri waa la tirtiray. Xadkaagii ayaa sidiisii u shaqaynaya.',
                                                     ),
                                                     backgroundColor:
                                                         Colors.green,
-                                                    duration:
-                                                        Duration(seconds: 2),
+                                                    duration: Duration(
+                                                      seconds: 2,
+                                                    ),
                                                   ),
                                                 );
                                               }
@@ -645,14 +652,16 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
             }
 
             // Check and guide user through required permissions
-            final granted =
-                await BlockerService.checkAndRequestPermissions(context);
+            final granted = await BlockerService.checkAndRequestPermissions(
+              context,
+            );
             if (!granted) {
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(
-                        'Fadlan bixi oggolaanshaha si uu Xakame u shaqeeyo.'),
+                      'Fadlan bixi oggolaanshaha si uu Xakame u shaqeeyo.',
+                    ),
                     backgroundColor: XakameTheme.amber,
                   ),
                 );
@@ -674,15 +683,14 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
             if (!context.mounted) return;
             Navigator.pushAndRemoveUntil(
               context,
-              MaterialPageRoute(
-                builder: (_) => const AuthScreen(isFromOnboarding: true),
-              ),
+              MaterialPageRoute(builder: (_) => const HomeScreen()),
               (route) => false,
             );
           } else {
             // Updating from Settings
-            final granted =
-                await BlockerService.checkAndRequestPermissions(context);
+            final granted = await BlockerService.checkAndRequestPermissions(
+              context,
+            );
             if (granted) {
               BlockerService.startMonitoring(provider);
             }

@@ -1,7 +1,7 @@
 /// Centralized Somali strings catalog for Xakame.
-/// 
+///
 /// Organizes existing user-facing strings into a single architectural source
-/// of truth so future localizations and text adjustments can be made cleanly 
+/// of truth so future localizations and text adjustments can be made cleanly
 /// without touching UI components.
 class AppStrings {
   AppStrings._();
@@ -22,7 +22,8 @@ class AppStrings {
   static const welcomeTitle = 'Kusoo dhawoow Xakame';
   static const welcomeSubtitle = 'Ka xoree naftaada qabatinka baraha bulshada';
   static const enterName = 'Magacaaga qor';
-  static const dailyHoursQuestion = 'Immisa saacadood ayaad maalintii telefoonka ku qaadataa?';
+  static const dailyHoursQuestion =
+      'Immisa saacadood ayaad maalintii telefoonka ku qaadataa?';
   static const projectionYears = '10 sano gudahood:';
   static const chooseGoal = 'Maxaad doonaysaa inaad diiradda saarto?';
   static const goalStudy = 'Waxbarasho';
@@ -32,7 +33,8 @@ class AppStrings {
 
   // ── App Selection & Limits ──
   static const blockedAppsTitle = 'Apps-ka Xanniban';
-  static const selectDistractingApps = 'Dooro barnaamijyada aad jeceshahay in lagaa xannibo xilliga foojignaanta.';
+  static const selectDistractingApps =
+      'Dooro barnaamijyada aad jeceshahay in lagaa xannibo xilliga foojignaanta.';
   static const searchAppHint = 'Raadi application...';
   static const appNotFound = 'App lama helin';
   static const selectedCount = 'la doortay';
@@ -40,7 +42,8 @@ class AppStrings {
   static const limitPrefix = 'Xadka:';
   static const limitMinutes = 'daq';
   static const limitExplanation = 'Dooro waqtiga loo oggol yahay maalintii:';
-  static const permissionRequired = 'Fadlan bixi oggolaanshaha si uu Xakame u shaqeeyo.';
+  static const permissionRequired =
+      'Fadlan bixi oggolaanshaha si uu Xakame u shaqeeyo.';
 
   // ── Dashboard & Screen Time ──
   static const todayTotal = 'Wadarta Maanta (Laga bilaabo 12:00 AM)';
@@ -57,17 +60,21 @@ class AppStrings {
   static const allowed = 'Loo Oggolyahay ✅';
 
   // ── Intercept & Pledge Barrier ──
-  static const pledgeSentence = 'Waxaan ballan qaadayaa inaanan waqtigayga ku lumin app-kan, oo aan hadda ku laabto dantayda.';
+  static const pledgeSentence =
+      'Waxaan ballan qaadayaa inaanan waqtigayga ku lumin app-kan, oo aan hadda ku laabto dantayda.';
   static const timeIsUp = 'Waqtigii Waa Dhammaaday!';
-  static const pledgeInstruction = 'Si aad u hesho 10 daqiiqo oo degdeg ah, qor weedhan hoose:';
-  static const quickAccessPassesExhausted = 'Dhammaan labadii fursadood ee degdegga ahaa ee maanta waad isticmaashay. Barnaamijkan waa xanniban yahay ilaa berrito.';
+  static const pledgeInstruction =
+      'Si aad u hesho 10 daqiiqo oo degdeg ah, qor weedhan hoose:';
+  static const quickAccessPassesExhausted =
+      'Dhammaan labadii fursadood ee degdegga ahaa ee maanta waad isticmaashay. Barnaamijkan waa xanniban yahay ilaa berrito.';
   static const passesRemaining = 'Fursadaha maanta haray:';
   static const passesExhaustedBadge = '0/2 Haray (Dhammaaday)';
   static const unlockButton = 'Fur (10 Daqiiqo)';
 
   // ── Friction Breath ──
   static const frictionTitle = 'Neef Qaado...';
-  static const frictionSubtitle = 'Ma hubtaa inaad doonaysid inaad sii wadato isticmaalka barnaamijkan?';
+  static const frictionSubtitle =
+      'Ma hubtaa inaad doonaysid inaad sii wadato isticmaalka barnaamijkan?';
   static const continueButton = 'Sii wad';
   static const exitButton = 'Ka bax';
 
@@ -79,7 +86,8 @@ class AppStrings {
   static const dangerZone = '⚠️ Qeybta Khatarta';
   static const resetAll = 'Dib U Deji App-ka Oo Dhan';
   static const resetConfirmTitle = 'Dib U Dejinta';
-  static const resetConfirmBody = 'Ma hubtaa? Xog walba waa la tirtiri doonaa oo waxaad dib ugu laabanaysaa bilowga.';
+  static const resetConfirmBody =
+      'Ma hubtaa? Xog walba waa la tirtiri doonaa oo waxaad dib ugu laabanaysaa bilowga.';
   static const versionText = 'Xakame v1.0.0';
   static const madeWithLove = 'Lagu sameeyay ❤️ Soomaaliya';
 

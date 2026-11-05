@@ -255,8 +255,12 @@ class _UsageAssessmentScreenState extends State<UsageAssessmentScreen> {
                             label: Text(
                               isRecommended ? '$g saac (Talo)' : '$g saac',
                               style: TextStyle(
-                                color: isSelected ? Colors.black : Colors.white70,
-                                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                color: isSelected
+                                    ? Colors.black
+                                    : Colors.white70,
+                                fontWeight: isSelected
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
                                 fontSize: 12,
                               ),
                             ),
@@ -266,7 +270,9 @@ class _UsageAssessmentScreenState extends State<UsageAssessmentScreen> {
                               setState(() => _targetGoalHours = g);
                             },
                             selectedColor: XakameTheme.amber,
-                            backgroundColor: Colors.white.withValues(alpha: 0.05),
+                            backgroundColor: Colors.white.withValues(
+                              alpha: 0.05,
+                            ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
                               side: BorderSide(

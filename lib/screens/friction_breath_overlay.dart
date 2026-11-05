@@ -28,15 +28,18 @@ class _FrictionBreathOverlayState extends State<FrictionBreathOverlay>
     super.initState();
 
     // 4-second breathing cycle (Inhale 4s, Exhale 4s)
-    _breathController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 3800),
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed || status == AnimationStatus.dismissed) {
-          AppSoundService.playSelection();
-        }
-      })
-      ..repeat(reverse: true);
+    _breathController =
+        AnimationController(
+            vsync: this,
+            duration: const Duration(milliseconds: 3800),
+          )
+          ..addStatusListener((status) {
+            if (status == AnimationStatus.completed ||
+                status == AnimationStatus.dismissed) {
+              AppSoundService.playSelection();
+            }
+          })
+          ..repeat(reverse: true);
 
     _breathScale = Tween<double>(begin: 0.88, end: 1.18).animate(
       CurvedAnimation(parent: _breathController, curve: Curves.easeInOutSine),
@@ -114,7 +117,11 @@ class _FrictionBreathOverlayState extends State<FrictionBreathOverlay>
                 const SizedBox(height: 8),
                 const Text(
                   '10 daqiiqo oo xidhiidh ah ayaad ku jirtay app-kan. Hakad gal oo maskaxdaada nasi.',
-                  style: TextStyle(fontSize: 13, color: Colors.white60, height: 1.4),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.white60,
+                    height: 1.4,
+                  ),
                   textAlign: TextAlign.center,
                 ),
 
@@ -160,7 +167,9 @@ class _FrictionBreathOverlayState extends State<FrictionBreathOverlay>
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: XakameTheme.amber.withValues(alpha: 0.35),
+                                  color: XakameTheme.amber.withValues(
+                                    alpha: 0.35,
+                                  ),
                                   width: 1.5,
                                 ),
                                 gradient: RadialGradient(
@@ -284,7 +293,9 @@ class _FrictionBreathOverlayState extends State<FrictionBreathOverlay>
                         : 'Fadlan $_secondsLeft ilbiriqsi neefso...',
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: canProceed ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: canProceed
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                     ),
                   ),
                 ),
