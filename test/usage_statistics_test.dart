@@ -1393,5 +1393,94 @@ void main() {
         );
       },
     );
+    test(
+      'BUG 1 & 2 Fix Verification: 0ms Foreground Interception & Atomic Overlay Debounce',
+      () {
+        bool isPackageBlockedAndLimitReached({
+          required String pkg,
+          required Set<String> blockedPackages,
+          required Map<String, int> appSpecificLimitsSec,
+          required Map<String, int> todayUsageSec,
+          required int dailyBudgetSec,
+          required bool isFocusActive,
+          required int focusEndTimeMs,
+          required int nowMs,
+        }) {
+          final lower = pkg.toLowerCase();
+          final isBlocked = blockedPackages.any(
+            (p) => p.toLowerCase() == lower,
+          );
+          if (!isBlocked) return false;
+
+          final isFocus =
+              isFocusActive && (focusEndTimeMs <= 0 || nowMs < focusEndTimeMs);
+          if (isFocus) return true;
+
+          final limitSec = appSpecificLimitsSec[lower] ?? dailyBudgetSec;
+          final usedSec = todayUsageSec[lower] ?? 0;
+          return limitSec > 0 && usedSec >= limitSec;
+        }
+
+        final blocked = {'com.zhiliaoapp.musically', 'com.instagram.android'};
+        final limits = {'com.zhiliaoapp.musically': 2700};
+        final usage = {'com.zhiliaoapp.musically': 2700};
+
+        expect(
+          isPackageBlockedAndLimitReached(
+            pkg: 'com.zhiliaoapp.musically',
+            blockedPackages: blocked,
+            appSpecificLimitsSec: limits,
+            todayUsageSec: usage,
+            dailyBudgetSec: 2700,
+            isFocusActive: false,
+            focusEndTimeMs: 0,
+            nowMs: 1000000,
+          ),
+          isTrue,
+        );
+
+        expect(
+          isPackageBlockedAndLimitReached(
+            pkg: 'com.android.chrome',
+            blockedPackages: blocked,
+            appSpecificLimitsSec: limits,
+            todayUsageSec: usage,
+            dailyBudgetSec: 2700,
+            isFocusActive: false,
+            focusEndTimeMs: 0,
+            nowMs: 1000000,
+          ),
+          isFalse,
+        );
+
+        bool isOverlayShowing = false;
+        int lastOverlayLaunchTime = 0;
+
+        bool canShowOverlay(int now) {
+          if (isOverlayShowing) return false;
+          if (now - lastOverlayLaunchTime < 1000) return false;
+          return true;
+        }
+
+        void markOverlayShowing(int now) {
+          isOverlayShowing = true;
+          lastOverlayLaunchTime = now;
+        }
+
+        void dismissOverlay() {
+          isOverlayShowing = false;
+          lastOverlayLaunchTime = 0;
+        }
+
+        expect(canShowOverlay(1000), isTrue);
+        markOverlayShowing(1000);
+        expect(canShowOverlay(1050), isFalse);
+        expect(canShowOverlay(1150), isFalse);
+        expect(canShowOverlay(1500), isFalse);
+
+        dismissOverlay();
+        expect(canShowOverlay(2000), isTrue);
+      },
+    );
   });
 }

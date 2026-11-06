@@ -24,6 +24,27 @@ class MainActivity: FlutterActivity() {
     companion object {
         @Volatile var isMainActivityResumed = false
         @Volatile var isOverlayVisible = false
+        @Volatile var isOverlayShowing = false
+        @Volatile var lastOverlayLaunchTime = 0L
+
+        fun canShowOverlay(): Boolean {
+            val now = System.currentTimeMillis()
+            if (isOverlayShowing) return false
+            if (now - lastOverlayLaunchTime < 1000L) return false
+            return true
+        }
+
+        fun markOverlayShowing() {
+            isOverlayShowing = true
+            isOverlayVisible = true
+            lastOverlayLaunchTime = System.currentTimeMillis()
+        }
+
+        fun dismissOverlay() {
+            isOverlayShowing = false
+            isOverlayVisible = false
+            lastOverlayLaunchTime = 0L
+        }
     }
 
     override fun onResume() {
@@ -34,7 +55,7 @@ class MainActivity: FlutterActivity() {
     override fun onPause() {
         super.onPause()
         isMainActivityResumed = false
-        isOverlayVisible = false
+        // Keep atomic isOverlayShowing flag active until user explicitly closes overlay
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -44,7 +65,11 @@ class MainActivity: FlutterActivity() {
             when (call.method) {
                 "setOverlayVisible" -> {
                     val visible = call.argument<Boolean>("visible") ?: false
-                    isOverlayVisible = visible
+                    if (visible) {
+                        markOverlayShowing()
+                    } else {
+                        dismissOverlay()
+                    }
                     result.success(null)
                 }
                 "bringToFront" -> {
@@ -142,6 +167,7 @@ class MainActivity: FlutterActivity() {
                     result.success(null)
                 }
                 "goToHome" -> {
+                    dismissOverlay()
                     val homeIntent = Intent(Intent.ACTION_MAIN).apply {
                         addCategory(Intent.CATEGORY_HOME)
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -150,6 +176,7 @@ class MainActivity: FlutterActivity() {
                     result.success(null)
                 }
                 "sendToBack" -> {
+                    dismissOverlay()
                     val pkg = call.argument<String>("package")
                     val moved = moveTaskToBack(true)
                     if (!moved && !pkg.isNullOrEmpty()) {
@@ -321,8 +348,9 @@ class MainActivity: FlutterActivity() {
         val isUninstallBlocked = intent.getBooleanExtra("isUninstallBlocked", false)
 
         if (showHardLock || showFrictionBreath || showIntercept) {
-            isOverlayVisible = true
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            markOverlayShowing()
+
+            val sendAction = Runnable {
                 if (showFrictionBreath) {
                     methodChannel?.invokeMethod("showFrictionBreath", mapOf(
                         "package" to blockedPackage
@@ -335,7 +363,13 @@ class MainActivity: FlutterActivity() {
                         "isUninstallBlocked" to isUninstallBlocked
                     ))
                 }
-            }, 500)
+            }
+
+            if (methodChannel != null) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post(sendAction)
+            } else {
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(sendAction, 200)
+            }
         }
     }
 }

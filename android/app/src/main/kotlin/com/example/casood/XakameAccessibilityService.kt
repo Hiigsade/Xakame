@@ -8,9 +8,12 @@ import android.view.accessibility.AccessibilityNodeInfo
 
 /**
  * Ultra-Surgical Accessibility Service for 0ms event-driven interception:
- * 1. Home Screen Long-Press shortcut popup on Xakame.
- * 2. Uninstaller confirmation dialogs for Xakame.
- * 3. ULTRA-SURGICAL Settings Guard: Intercepts ONLY Xakame's specific App Info / Permission / Overlay
+ * 1. Condition 0 (Bug 1 Fix): 0ms instant interception for blocked apps whose limit is reached
+ *    or during Focus Mode.
+ * 2. Condition 1: Home Screen Long-Press shortcut popup on Xakame.
+ * 3. Condition 2 (Bug 2 Fix): Uninstaller confirmation dialogs for Xakame with immediate HOME collapse
+ *    and atomic debounce lock to prevent flickering.
+ * 4. Condition 3: ULTRA-SURGICAL Settings Guard: Intercepts ONLY Xakame's specific App Info / Permission / Overlay
  *    screens (Settings -> Apps -> Xakame, Appear on top for Xakame).
  *    Display, Wi-Fi, Sound, and other apps' settings are 100% freely accessible.
  */
@@ -29,7 +32,7 @@ class XakameAccessibilityService : AccessibilityService() {
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             flags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
                     AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-            notificationTimeout = 50
+            notificationTimeout = 0
         }
     }
 
@@ -45,7 +48,27 @@ class XakameAccessibilityService : AccessibilityService() {
         val rawPkg = event.packageName?.toString() ?: return
         val pkg = rawPkg.lowercase()
 
-        // Only enforce when Xakame is in an Active Enforcement State
+        // Ignore events from Xakame itself or System UI status bar
+        if (rawPkg == packageName || pkg == "com.example.casood" || pkg == "com.android.systemui") {
+            return
+        }
+
+        // ── Condition 0: Blocked Apps 0ms Interception (Bug 1 Fix) ──
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            if (BlockerService.isPackageBlockedAndLimitReached(rawPkg, applicationContext)) {
+                if (!MainActivity.canShowOverlay()) return
+                MainActivity.markOverlayShowing()
+
+                // Collapse the blocked app to Home immediately before it can render a single frame
+                performGlobalAction(GLOBAL_ACTION_HOME)
+
+                val usageMs = BlockerService.getPackageUsageMs(rawPkg, applicationContext)
+                triggerBlockedAppOverlay(rawPkg, usageMs)
+                return
+            }
+        }
+
+        // Only enforce protection for launcher / installer / settings when Active Enforcement State is true
         if (!BlockerService.isEnforcementActive(applicationContext)) {
             BlockerService.isXakameSettingsBlocked = false
             return
@@ -77,26 +100,27 @@ class XakameAccessibilityService : AccessibilityService() {
                         fullText.contains("kala bax")
 
                 if (hasXakame && hasDangerousAction) {
-                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    if (!MainActivity.canShowOverlay()) return
+                    MainActivity.markOverlayShowing()
+
+                    performGlobalAction(GLOBAL_ACTION_HOME)
                     triggerStrictOverlay(isSettings = false)
                     return
                 }
             }
 
-            // ── Condition 2: Package Installer Uninstaller Confirmation Dialog ──
+            // ── Condition 2: Package Installer Uninstaller Confirmation Dialog (Bug 2 Fix) ──
             if (isInstaller) {
                 val hasXakame = fullText.contains("xakame") ||
                         fullText.contains("casood") ||
                         fullText.contains("com.example.casood")
 
                 if (hasXakame || fullText.contains("uninstall") || fullText.contains("tirtir")) {
-                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    if (!MainActivity.canShowOverlay()) return
+                    MainActivity.markOverlayShowing()
 
-                    val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                        addCategory(Intent.CATEGORY_HOME)
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                    }
-                    startActivity(homeIntent)
+                    // Immediately collapse to Home screen to dismiss the uninstaller dialog before it flashes
+                    performGlobalAction(GLOBAL_ACTION_HOME)
 
                     triggerStrictOverlay(isSettings = false)
                     return
@@ -124,17 +148,13 @@ class XakameAccessibilityService : AccessibilityService() {
                 if (hasXakame && isAppDetailsOrPermissionPage) {
                     BlockerService.isXakameSettingsBlocked = true
 
-                    // 1. Instantly dismiss the screen
-                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    if (!MainActivity.canShowOverlay()) return
+                    MainActivity.markOverlayShowing()
 
-                    // 2. Collapse to Home Screen
-                    val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                        addCategory(Intent.CATEGORY_HOME)
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                    }
-                    startActivity(homeIntent)
+                    // 1. Instantly collapse to Home Screen
+                    performGlobalAction(GLOBAL_ACTION_HOME)
 
-                    // 3. Show Strict Protection Overlay for Xakame Settings
+                    // 2. Show Strict Protection Overlay for Xakame Settings
                     triggerStrictOverlay(isSettings = true)
                     return
                 } else {
@@ -199,6 +219,20 @@ class XakameAccessibilityService : AccessibilityService() {
             putExtra("todayUsageMs", 0L)
             putExtra("isSettingsBlocked", isSettings)
             putExtra("isUninstallBlocked", !isSettings)
+        }
+        startActivity(intent)
+    }
+
+    private fun triggerBlockedAppOverlay(blockedPkg: String, usageMs: Long) {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("showHardLock", true)
+            putExtra("blockedPackage", blockedPkg)
+            putExtra("todayUsageMs", usageMs)
+            putExtra("isSettingsBlocked", false)
+            putExtra("isUninstallBlocked", false)
         }
         startActivity(intent)
     }
