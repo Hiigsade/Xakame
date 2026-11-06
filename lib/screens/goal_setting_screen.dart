@@ -58,16 +58,21 @@ class _GoalSettingScreenState extends State<GoalSettingScreen> {
   Widget build(BuildContext context) {
     bool isButtonEnabled = _selectedGoal.trim().isNotEmpty;
     return Scaffold(
-      appBar: AppBar(),
+      extendBodyBehindAppBar: true,
+      backgroundColor: XakameTheme.bg,
+      appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
       body: Container(
+        width: double.infinity,
+        height: double.infinity,
         decoration: const BoxDecoration(gradient: XakameTheme.darkGradient),
         child: SafeArea(
           child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const SizedBox(height: 12),
                 const Icon(
                   Icons.flag_rounded,
                   color: XakameTheme.amber,
@@ -174,7 +179,7 @@ class _GoalSettingScreenState extends State<GoalSettingScreen> {
                   onTap: () =>
                       setState(() => _selectedGoal = _customGController.text),
                 ),
-                const SizedBox(height: 40),
+                const SizedBox(height: 36),
                 AnimatedPrimaryButton(
                   text: 'Xaqiiji oo Bilaw',
                   icon: Icons.check_circle_outline_rounded,
@@ -191,6 +196,7 @@ class _GoalSettingScreenState extends State<GoalSettingScreen> {
                         )
                       : null,
                 ),
+                const SizedBox(height: 16),
               ],
             ),
           ),

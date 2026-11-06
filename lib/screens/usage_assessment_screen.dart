@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:usage_stats/usage_stats.dart';
 
-import '../services/blocker_service.dart';
 import '../services/sound_service.dart';
 import '../theme/xakame_theme.dart';
 import '../widgets/shared_widgets.dart';
-import '../utils/screen_time_helper.dart';
 import 'reality_check_screen.dart';
 
 /// Screen 1: Usage Assessment – user estimates daily screen time.
@@ -20,44 +17,6 @@ class UsageAssessmentScreen extends StatefulWidget {
 class _UsageAssessmentScreenState extends State<UsageAssessmentScreen> {
   double hours = 5;
   int _targetGoalHours = 2;
-  bool _isFetchingUsage = false;
-
-  Future<void> _fetchRealScreenTime() async {
-    setState(() => _isFetchingUsage = true);
-
-    try {
-      bool? isGranted = await UsageStats.checkUsagePermission();
-      if (isGranted == false) {
-        await BlockerService.allowSettingsTemporarily(60);
-        UsageStats.grantUsagePermission();
-        setState(() => _isFetchingUsage = false);
-        return;
-      }
-
-      final foregroundTimes = await ScreenTimeHelper.getForegroundTimes();
-
-      num totalMs = 0;
-      for (var ms in foregroundTimes.values) {
-        totalMs += ms;
-      }
-
-      double totalHours = totalMs / (1000 * 60 * 60);
-
-      setState(() {
-        if (totalHours > 12) {
-          hours = 12;
-        } else if (totalHours < 1) {
-          hours = 1;
-        } else {
-          hours = totalHours;
-        }
-      });
-    } catch (e) {
-      debugPrint('Error fetching real screen time: $e');
-    } finally {
-      if (mounted) setState(() => _isFetchingUsage = false);
-    }
-  }
 
   Color _getUsageColor() {
     if (hours <= 2) return XakameTheme.green;
@@ -74,22 +33,25 @@ class _UsageAssessmentScreenState extends State<UsageAssessmentScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: XakameTheme.bg,
       body: Container(
+        width: double.infinity,
+        height: double.infinity,
         decoration: const BoxDecoration(gradient: XakameTheme.darkGradient),
         child: SafeArea(
           child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 40),
+                const SizedBox(height: 16),
                 const Icon(
                   Icons.access_time_rounded,
                   color: XakameTheme.amber,
                   size: 48,
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
                 const Text(
                   'Waqtigu Waa Noloshaada',
                   style: TextStyle(
@@ -99,13 +61,13 @@ class _UsageAssessmentScreenState extends State<UsageAssessmentScreen> {
                   ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 const Text(
                   'Celcelis ahaan, imisa saacadood ayaad maalintii isticmaashaa moobilka?',
                   style: TextStyle(fontSize: 15, color: Colors.white70),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 48),
+                const SizedBox(height: 36),
                 // Big number
                 TweenAnimationBuilder<double>(
                   tween: Tween<double>(begin: 0, end: hours),
@@ -167,42 +129,6 @@ class _UsageAssessmentScreenState extends State<UsageAssessmentScreen> {
                       style: TextStyle(color: Colors.white38, fontSize: 12),
                     ),
                   ],
-                ),
-                const SizedBox(height: 24),
-                // Auto-fetch button
-                TextButton.icon(
-                  onPressed: _isFetchingUsage ? null : _fetchRealScreenTime,
-                  icon: _isFetchingUsage
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: XakameTheme.amber,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.auto_graph_rounded,
-                          color: XakameTheme.amber,
-                        ),
-                  label: const Text(
-                    'Si toos ah u soo saar waqtigayga',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    backgroundColor: Colors.white.withValues(alpha: 0.05),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(
-                        color: XakameTheme.amber.withValues(alpha: 0.3),
-                      ),
-                    ),
-                  ),
                 ),
                 const SizedBox(height: 28),
 
@@ -302,6 +228,7 @@ class _UsageAssessmentScreenState extends State<UsageAssessmentScreen> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 20),
               ],
             ),
           ),

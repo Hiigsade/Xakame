@@ -21,24 +21,28 @@ class RealityCheckScreen extends StatelessWidget {
     int totalHours = hoursPerDay * 365 * 10;
 
     return Scaffold(
-      appBar: AppBar(),
+      extendBodyBehindAppBar: true,
+      backgroundColor: XakameTheme.bg,
+      appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
       body: Container(
+        width: double.infinity,
+        height: double.infinity,
         decoration: const BoxDecoration(gradient: XakameTheme.darkGradient),
         child: SafeArea(
           child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 20),
+                const SizedBox(height: 12),
                 // Warning icon
                 const Icon(
                   Icons.warning_amber_rounded,
                   color: XakameTheme.red,
                   size: 56,
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
                 Text(
                   '$userName, ma ogtahay inta saacadood ee kaa lumi doonta 10-ka sano ee soo socda?',
                   style: const TextStyle(
@@ -48,7 +52,7 @@ class RealityCheckScreen extends StatelessWidget {
                   ),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 28),
                 // Animated counter card
                 GlassCard(
                   borderColor: XakameTheme.amber,
@@ -78,71 +82,46 @@ class RealityCheckScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                '${(currentHours).toString()} saacadood',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  color: Colors.white.withValues(alpha: 0.5),
+                                '${currentHours.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]},')} Saacadood',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  color: Colors.white54,
+                                  fontWeight: FontWeight.w600,
                                 ),
-                                textAlign: TextAlign.center,
                               ),
                             ],
                           );
                         },
                       ),
-                      const SizedBox(height: 20),
-                      const Divider(color: Colors.white12),
-                      const SizedBox(height: 20),
-                      Builder(
-                        builder: (context) {
-                          int lifeTimeYears = (hoursPerDay * 60 / 24).round();
-                          return Text(
-                            'Haddii aad xaddigan ku sii socoto, inta ka dhiman noloshaada waxaad filaysaa inaad ka lumiso ku dhawaad $lifeTimeYears sano adigoo eegaya shaashadda!',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              color: Colors.white70,
-                              height: 1.6,
-                            ),
-                            textAlign: TextAlign.center,
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-                // What you could do instead
-                GlassCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+                      const SizedBox(height: 16),
                       const Text(
-                        'Waqtigaas waxaad ku qabsan lahayd:',
+                        'Waqtigaas waxaad ku qaban kartay:',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.bold,
-                          color: XakameTheme.amber,
+                          color: Colors.white70,
                         ),
                       ),
                       const SizedBox(height: 12),
                       _alternativeRow(
-                        Icons.menu_book_rounded,
-                        '${(totalHours / 6).floor()} buug oo aad akhrin lahayd',
-                      ),
-                      _alternativeRow(
                         Icons.school_rounded,
-                        '${(totalHours / 1000).floor()} xirfadood oo aad baran lahayd',
+                        'Kala barasho 2 Shahaado Jaamacadeed',
                       ),
                       _alternativeRow(
-                        Icons.fitness_center_rounded,
-                        '${(totalHours).floor()} saacadood oo jimicsi',
+                        Icons.menu_book_rounded,
+                        'Akhrinta in ka badan 500 oo buug',
+                      ),
+                      _alternativeRow(
+                        Icons.translate_rounded,
+                        'Barashada 3 luqadood oo cusub',
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 40),
+                const SizedBox(height: 32),
                 AnimatedPrimaryButton(
-                  text: 'Badbaadi Waqtigaaga Hadda',
-                  icon: Icons.rocket_launch_rounded,
+                  text: 'Hadda Sameyso Qorshe',
+                  icon: Icons.arrow_forward_rounded,
                   onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -153,6 +132,7 @@ class RealityCheckScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                const SizedBox(height: 16),
               ],
             ),
           ),

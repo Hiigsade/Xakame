@@ -217,7 +217,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  'Xadka  waxaa laga dhigay  daqiiqo.',
+                                  'Xadka ${app.name} waxaa laga dhigay $mins daqiiqo.',
                                 ),
                                 backgroundColor: XakameTheme.amber,
                                 duration: const Duration(seconds: 2),
@@ -457,210 +457,272 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
             ),
         ],
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: TextField(
-                    decoration: InputDecoration(
-                      hintText: 'Raadi application...',
-                      prefixIcon: const Icon(Icons.search),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
+      body: SafeArea(
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: TextField(
+                      decoration: InputDecoration(
+                        hintText: 'Raadi application...',
+                        prefixIcon: const Icon(Icons.search),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        filled: true,
+                        fillColor: Colors.grey.withValues(alpha: 0.1),
                       ),
-                      filled: true,
-                      fillColor: Colors.grey.withValues(alpha: 0.1),
+                      onChanged: (value) {
+                        setState(() {
+                          _searchQuery = value;
+                        });
+                      },
                     ),
-                    onChanged: (value) {
-                      setState(() {
-                        _searchQuery = value;
-                      });
-                    },
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  child: Text(
-                    'Dooro barnaamijyada aad jeceshahay in lagaa xannibo xilliga foojignaanta.',
-                    style: TextStyle(color: Colors.grey[600]),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Expanded(
-                  child: filteredApps.isEmpty
-                      ? const Center(child: Text('App lama helin'))
-                      : ListView.builder(
-                          itemCount: filteredApps.length,
-                          itemBuilder: (context, index) {
-                            final app = filteredApps[index];
-                            final isBlocked = blockedPackages.contains(
-                              app.packageName,
-                            );
-                            final pendingChange = provider
-                                .getPendingChangeForApp(app.packageName);
-
-                            return ListTile(
-                              leading: AppIconImage(
-                                icon: app.icon,
-                                packageName: app.packageName,
-                                size: 40,
-                              ),
-                              title: Text(
-                                app.name,
-                                style: TextStyle(
-                                  fontWeight: isBlocked
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                ),
-                              ),
-                              subtitle: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    app.packageName,
-                                    style: const TextStyle(fontSize: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    child: Container(
+                      padding: const EdgeInsets.all(14.0),
+                      decoration: BoxDecoration(
+                        color: XakameTheme.amber.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: XakameTheme.amber.withValues(alpha: 0.35),
+                          width: 1.2,
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: XakameTheme.amber.withValues(alpha: 0.18),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.shield_outlined,
+                              color: XakameTheme.amber,
+                              size: 22,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: const [
+                                Text(
+                                  'Xakamee App-yada Waqtiga kaa Lumiya',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
                                   ),
-                                  if (isBlocked) ...[
-                                    const SizedBox(height: 6),
-                                    InkWell(
-                                      onTap: () => _showLimitDialog(
-                                        context,
-                                        provider,
-                                        app,
+                                ),
+                                SizedBox(height: 5),
+                                Text(
+                                  'Shid badhanka app-ka ku mashquuliya (sida TikTok ama Instagram), kadibna taabo "Xadka" si aad ugu go\'aamiso daqiiqadaha aad maalintii isticmaali karto.',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.white70,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Expanded(
+                    child: filteredApps.isEmpty
+                        ? const Center(child: Text('App lama helin'))
+                        : ListView.builder(
+                            itemCount: filteredApps.length,
+                            itemBuilder: (context, index) {
+                              final app = filteredApps[index];
+                              final isBlocked = blockedPackages.contains(
+                                app.packageName,
+                              );
+                              final pendingChange = provider
+                                  .getPendingChangeForApp(app.packageName);
+
+                              return ListTile(
+                                leading: AppIconImage(
+                                  icon: app.icon,
+                                  packageName: app.packageName,
+                                  size: 40,
+                                ),
+                                title: Text(
+                                  app.name,
+                                  style: TextStyle(
+                                    fontWeight: isBlocked
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                  ),
+                                ),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      app.packageName,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    if (isBlocked) ...[
+                                      const SizedBox(height: 6),
+                                      InkWell(
+                                        onTap: () => _showLimitDialog(
+                                          context,
+                                          provider,
+                                          app,
+                                        ),
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: XakameTheme.amber.withValues(
+                                              alpha: 0.18,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                            border: Border.all(
+                                              color: XakameTheme.amber
+                                                  .withValues(alpha: 0.5),
+                                              width: 1.2,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                Icons.timer_outlined,
+                                                size: 14,
+                                                color: XakameTheme.amber,
+                                              ),
+                                              const SizedBox(width: 5),
+                                              Text(
+                                                'Xadka: ${provider.getLimitForApp(app.packageName)} daq',
+                                                style: const TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: XakameTheme.amber,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              const Icon(
+                                                Icons.edit_rounded,
+                                                size: 13,
+                                                color: XakameTheme.amber,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: Container(
+                                    ],
+                                    if (pendingChange != null) ...[
+                                      const SizedBox(height: 6),
+                                      Container(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 8,
-                                          vertical: 3,
+                                          vertical: 4,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: XakameTheme.amber.withValues(
-                                            alpha: 0.15,
-                                          ),
+                                          color: const Color(
+                                            0xFFF59E0B,
+                                          ).withValues(alpha: 0.12),
                                           borderRadius: BorderRadius.circular(
                                             8,
                                           ),
                                           border: Border.all(
-                                            color: XakameTheme.amber.withValues(
-                                              alpha: 0.4,
-                                            ),
+                                            color: const Color(
+                                              0xFFF59E0B,
+                                            ).withValues(alpha: 0.35),
                                           ),
                                         ),
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            const Icon(
-                                              Icons.timer_outlined,
-                                              size: 13,
-                                              color: XakameTheme.amber,
-                                            ),
-                                            const SizedBox(width: 4),
                                             Text(
-                                              'Xadka: ${provider.getLimitForApp(app.packageName)} daq',
+                                              pendingChange['action'] ==
+                                                      'unblock'
+                                                  ? '⏳ Waa la furayaa 12:00 AM • '
+                                                  : '⏳ Berri: ${pendingChange["newLimitMinutes"]} daq • ',
                                               style: const TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                                color: XakameTheme.amber,
+                                                fontSize: 11.5,
+                                                color: Color(0xFFF59E0B),
+                                                fontWeight: FontWeight.w600,
                                               ),
                                             ),
-                                            const SizedBox(width: 2),
-                                            const Icon(
-                                              Icons.arrow_drop_down,
-                                              size: 14,
-                                              color: XakameTheme.amber,
+                                            InkWell(
+                                              onTap: () async {
+                                                AppSoundService.playClick();
+                                                await provider
+                                                    .cancelPendingChange(
+                                                      app.packageName,
+                                                    );
+                                                if (context.mounted) {
+                                                  ScaffoldMessenger.of(
+                                                    context,
+                                                  ).showSnackBar(
+                                                    const SnackBar(
+                                                      content: Text(
+                                                        'Isbeddelkii berri waa la tirtiray. Xadkaagii ayaa sidiisii u shaqaynaya.',
+                                                      ),
+                                                      backgroundColor:
+                                                          Colors.green,
+                                                      duration: Duration(
+                                                        seconds: 2,
+                                                      ),
+                                                    ),
+                                                  );
+                                                }
+                                              },
+                                              child: const Padding(
+                                                padding: EdgeInsets.symmetric(
+                                                  horizontal: 2,
+                                                  vertical: 1,
+                                                ),
+                                                child: Text(
+                                                  'Ka noqo',
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.bold,
+                                                    decoration: TextDecoration
+                                                        .underline,
+                                                  ),
+                                                ),
+                                              ),
                                             ),
                                           ],
                                         ),
                                       ),
-                                    ),
+                                    ],
                                   ],
-                                  if (pendingChange != null) ...[
-                                    const SizedBox(height: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(
-                                          0xFFF59E0B,
-                                        ).withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(
-                                          color: const Color(
-                                            0xFFF59E0B,
-                                          ).withValues(alpha: 0.35),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            pendingChange['action'] == 'unblock'
-                                                ? '⏳ Waa la furayaa 12:00 AM • '
-                                                : '⏳ Berri: ${pendingChange["newLimitMinutes"]} daq • ',
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: Color(0xFFF59E0B),
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          InkWell(
-                                            onTap: () async {
-                                              AppSoundService.playClick();
-                                              await provider
-                                                  .cancelPendingChange(
-                                                    app.packageName,
-                                                  );
-                                              if (context.mounted) {
-                                                ScaffoldMessenger.of(
-                                                  context,
-                                                ).showSnackBar(
-                                                  const SnackBar(
-                                                    content: Text(
-                                                      'Isbeddelkii berri waa la tirtiray. Xadkaagii ayaa sidiisii u shaqaynaya.',
-                                                    ),
-                                                    backgroundColor:
-                                                        Colors.green,
-                                                    duration: Duration(
-                                                      seconds: 2,
-                                                    ),
-                                                  ),
-                                                );
-                                              }
-                                            },
-                                            child: const Padding(
-                                              padding: EdgeInsets.symmetric(
-                                                horizontal: 2,
-                                                vertical: 1,
-                                              ),
-                                              child: Text(
-                                                'Ka noqo',
-                                                style: TextStyle(
-                                                  fontSize: 11.5,
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.bold,
-                                                  decoration:
-                                                      TextDecoration.underline,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              trailing: Switch(
-                                value: isBlocked,
-                                activeThumbColor: Theme.of(
-                                  context,
-                                ).primaryColor,
-                                onChanged: (value) {
+                                ),
+                                trailing: Switch(
+                                  value: isBlocked,
+                                  activeThumbColor: Theme.of(
+                                    context,
+                                  ).primaryColor,
+                                  onChanged: (value) {
+                                    _handleToggleApp(
+                                      context,
+                                      provider,
+                                      app,
+                                      isBlocked,
+                                    );
+                                  },
+                                ),
+                                onTap: () {
                                   _handleToggleApp(
                                     context,
                                     provider,
@@ -668,21 +730,13 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                                     isBlocked,
                                   );
                                 },
-                              ),
-                              onTap: () {
-                                _handleToggleApp(
-                                  context,
-                                  provider,
-                                  app,
-                                  isBlocked,
-                                );
-                              },
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
           AppSoundService.playClick();

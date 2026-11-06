@@ -56,18 +56,21 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   Widget build(BuildContext context) {
     bool isButtonEnabled = _nameController.text.trim().isNotEmpty;
     return Scaffold(
+      backgroundColor: XakameTheme.bg,
       body: Container(
+        width: double.infinity,
+        height: double.infinity,
         decoration: const BoxDecoration(gradient: XakameTheme.darkGradient),
         child: SafeArea(
           child: FadeTransition(
             opacity: _fadeAnimation,
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 80),
+                  const SizedBox(height: 40),
                   // Animated Icon
                   TweenAnimationBuilder<double>(
                     tween: Tween<double>(begin: 0, end: 1),
