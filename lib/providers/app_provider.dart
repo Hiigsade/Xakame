@@ -35,7 +35,14 @@ class AppProvider extends ChangeNotifier {
       _installedAppsCache = apps;
       AppIconCache.instance.putAll(apps);
       _appInfoMap.clear();
-      for (final a in apps) { _appInfoMap[a.packageName] = a; }
+      final nameMap = <String, String>{};
+      for (final a in apps) {
+        _appInfoMap[a.packageName] = a;
+        if (a.name.trim().isNotEmpty) {
+          nameMap[a.packageName] = a.name;
+        }
+      }
+      unawaited(storage.saveCachedAppNames(nameMap));
       _appsLoaded = true;
       notifyListeners();
     } catch (e) {
@@ -112,49 +119,78 @@ class AppProvider extends ChangeNotifier {
   Future<void> applyPendingAppChangesIfDue() async {
     final changed = await storage.applyPendingAppChangesIfDue();
     if (changed) {
-      BlockerService.startMonitoring(this);
+      await BlockerService.startMonitoring(this);
       notifyListeners();
     }
   }
 
   Future<void> setDailyAppBudgetMinutes(int m) async {
     await storage.setDailyAppBudgetMinutes(m);
-    BlockerService.startMonitoring(this);
+    await BlockerService.startMonitoring(this);
     notifyListeners();
   }
 
-  int getLimitForApp(String packageName) => storage.getLimitForApp(packageName);
+  int getLimitForApp(String packageName) {
+    final direct = storage.getLimitForApp(packageName);
+    if (direct != storage.dailyAppBudgetMinutes) return direct;
+
+    if (BlockerService.isTikTokPackage(packageName)) {
+      for (final v in BlockerService.tikTokVariants) {
+        final vLimit = storage.getAppLimits()[v];
+        if (vLimit != null) return vLimit;
+      }
+    }
+    return direct;
+  }
+
   Map<String, int> get appLimits => storage.getAppLimits();
 
   Future<void> setAppLimit(String packageName, int minutes) async {
     await storage.removePendingAppChange(packageName);
     await storage.setAppLimit(packageName, minutes);
-    BlockerService.startMonitoring(this);
+
+    // Alias TikTok variants so whatever package is installed receives the limit
+    if (BlockerService.isTikTokPackage(packageName)) {
+      for (final v in BlockerService.tikTokVariants) {
+        await storage.setAppLimit(v, minutes);
+      }
+    }
+
+    await BlockerService.startMonitoring(this);
     notifyListeners();
   }
 
   Future<void> setFrictionBreathMinutes(int m) async {
     await storage.setFrictionBreathMinutes(m);
-    BlockerService.startMonitoring(this);
+    await BlockerService.startMonitoring(this);
     notifyListeners();
   }
 
   Future<void> setBlockedApps(List<String> apps) async {
     await storage.setBlockedApps(apps);
-    BlockerService.startMonitoring(this);
+    await BlockerService.startMonitoring(this);
     notifyListeners();
   }
 
   Future<void> toggleAppBlocked(String packageName) async {
     final List<String> current = List.from(blockedAppPackages);
+    final isTikTok = BlockerService.isTikTokPackage(packageName);
+
     if (current.contains(packageName)) {
       current.remove(packageName);
+      if (isTikTok) {
+        current.removeWhere((p) => BlockerService.isTikTokPackage(p));
+      }
     } else {
+      if (isTikTok) {
+        // Prevent duplicate TikTok variants in list
+        current.removeWhere((p) => BlockerService.isTikTokPackage(p));
+      }
       current.add(packageName);
       await storage.removePendingAppChange(packageName);
     }
     await storage.setBlockedApps(current);
-    BlockerService.startMonitoring(this);
+    await BlockerService.startMonitoring(this);
     notifyListeners();
   }
 
@@ -170,6 +206,7 @@ class AppProvider extends ChangeNotifier {
     await storage.setHoursPerDay(hoursPerDay);
     await storage.setBlockedApps(blockedApps);
     await storage.setOnboardingComplete(true);
+    await BlockerService.startMonitoring(this);
     notifyListeners();
   }
 

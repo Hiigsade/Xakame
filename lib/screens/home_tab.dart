@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../services/blocker_service.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/app_provider.dart';
@@ -75,10 +77,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     final all = sorted.map((e) {
       final pkg = e.key;
       final cachedApp = provider.getAppInfo(pkg);
-      final name =
-          cachedApp?.name ??
-          AppIconCache.instance.getName(pkg) ??
-          pkg.split('.').last;
+      final name = cachedApp?.name ?? AppIconCache.instance.getName(pkg);
       final icon = cachedApp?.icon ?? AppIconCache.instance.getIcon(pkg);
       return _AppPreview(
         packageName: pkg,
@@ -112,6 +111,30 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
 
       final storage = provider.storage;
       await storage.saveTodayUsageCache(total, times);
+
+      final topPackages = times.entries.where((e) => e.value >= 1000).toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      final missingPackages = topPackages
+          .take(10)
+          .map((e) => e.key)
+          .where((p) => AppIconCache.instance.getIcon(p) == null)
+          .toList();
+
+      if (missingPackages.isNotEmpty) {
+        final meta = await BlockerService.getAppsMetadata(missingPackages);
+        final namesToSave = <String, String>{};
+        for (final entry in meta.entries) {
+          final name = entry.value['name'] as String? ?? '';
+          final iconBytes = entry.value['icon'] as Uint8List?;
+          AppIconCache.instance.put(entry.key, name, iconBytes);
+          if (name.isNotEmpty) {
+            namesToSave[entry.key] = name;
+          }
+        }
+        if (namesToSave.isNotEmpty) {
+          unawaited(storage.saveCachedAppNames(namesToSave));
+        }
+      }
 
       if (mounted) {
         setState(() {

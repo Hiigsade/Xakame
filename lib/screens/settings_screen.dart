@@ -84,46 +84,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: provider.blockedAppPackages.map((pkg) {
-                        final appInfo = provider.installedAppsCache
-                            .where((a) => a.packageName == pkg)
-                            .firstOrNull;
-                        final displayName = appInfo?.name ?? pkg;
+                      children: () {
+                        final seenNames = <String>{};
+                        final chips = <Widget>[];
+                        for (final pkg in provider.blockedAppPackages) {
+                          final appInfo = provider.installedAppsCache
+                              .where((a) => a.packageName == pkg)
+                              .firstOrNull;
+                          final displayName =
+                              appInfo?.name ??
+                              AppIconCache.instance.getName(pkg);
+                          final normalized = displayName.trim().toLowerCase();
+                          if (seenNames.contains(normalized)) {
+                            continue;
+                          }
+                          seenNames.add(normalized);
 
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: XakameTheme.red.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: XakameTheme.red.withValues(alpha: 0.3),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AppIconImage(
-                                icon: appInfo?.icon,
-                                packageName: pkg,
-                                size: 16,
-                                borderRadius: 4,
+                          chips.add(
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
                               ),
-                              const SizedBox(width: 6),
-                              Text(
-                                displayName,
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
+                              decoration: BoxDecoration(
+                                color: XakameTheme.red.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: XakameTheme.red.withValues(alpha: 0.3),
                                 ),
                               ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AppIconImage(
+                                    icon: appInfo?.icon,
+                                    packageName: pkg,
+                                    size: 16,
+                                    borderRadius: 4,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    displayName,
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+                        return chips;
+                      }(),
                     ),
                     const SizedBox(height: 16),
                     OutlinedButton.icon(

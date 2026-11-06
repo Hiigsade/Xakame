@@ -228,21 +228,78 @@ class BlockerService {
         false;
   }
 
+  static const tikTokVariants = [
+    'com.zhiliaoapp.musically',
+    'com.ss.android.ugc.trill',
+    'com.zhiliaoapp.musically.go',
+  ];
+
+  static bool isTikTokPackage(String? pkg) {
+    if (pkg == null) return false;
+    final lower = pkg.toLowerCase();
+    return tikTokVariants.contains(lower) ||
+        lower.contains('musically') ||
+        lower.contains('trill') ||
+        lower == 'tiktok';
+  }
+
+  static Future<Map<String, Map<String, dynamic>>> getAppsMetadata(
+    List<String> packages,
+  ) async {
+    if (packages.isEmpty) return {};
+    try {
+      final res = await platform.invokeMapMethod<String, dynamic>(
+        'getAppsMetadata',
+        {'packages': packages},
+      );
+      if (res != null) {
+        final result = <String, Map<String, dynamic>>{};
+        res.forEach((k, v) {
+          if (v is Map) {
+            result[k] = Map<String, dynamic>.from(v);
+          }
+        });
+        return result;
+      }
+    } catch (e) {
+      debugPrint('[BlockerService] getAppsMetadata error: ');
+    }
+    return {};
+  }
+
   static Future<void> startMonitoring(AppProvider provider) async {
     final activePackages = provider.blockedAppPackages;
-    if (activePackages.isEmpty) return;
+
+    final expandedPackages = List<String>.from(activePackages);
+    if (expandedPackages.any((p) => isTikTokPackage(p))) {
+      for (final v in tikTokVariants) {
+        if (!expandedPackages.contains(v)) {
+          expandedPackages.add(v);
+        }
+      }
+    }
+
+    final limits = Map<String, int>.from(provider.appLimits);
+    for (final p in activePackages) {
+      if (isTikTokPackage(p) && limits.containsKey(p)) {
+        final lim = limits[p]!;
+        for (final v in tikTokVariants) {
+          limits[v] = lim;
+        }
+      }
+    }
 
     try {
       await platform.invokeMethod('startMonitoring', {
-        'packages': activePackages,
+        'packages': expandedPackages,
         'budgetMinutes': provider.dailyAppBudgetMinutes,
         'frictionMinutes': provider.frictionBreathMinutes,
-        'appLimits': provider.appLimits,
+        'appLimits': limits,
         'isFocusActive': provider.isFocusActive,
         'focusEndTimeMs': provider.storage.focusSessionEndTime ?? 0,
       });
     } catch (e) {
-      debugPrint('Failed to start native monitoring: $e');
+      debugPrint('Failed to start native monitoring: ');
     }
   }
 

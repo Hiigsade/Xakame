@@ -19,10 +19,15 @@ class FocusSession {
     'completed': completed,
   };
 
+  Map<String, dynamic> toMap() => toJson();
+
   factory FocusSession.fromJson(Map<String, dynamic> json) => FocusSession(
     startTime: DateTime.parse(json['startTime'] as String),
     durationMinutes: json['durationMinutes'] as int,
     goal: json['goal'] as String,
     completed: json['completed'] as bool,
   );
+
+  factory FocusSession.fromMap(Map<String, dynamic> map) =>
+      FocusSession.fromJson(map);
 }

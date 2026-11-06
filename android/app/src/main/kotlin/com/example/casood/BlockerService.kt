@@ -33,6 +33,47 @@ class BlockerService : Service() {
         @Volatile var isFocusActiveCached: Boolean = false
         @Volatile var focusEndTimeMsCached: Long = 0L
 
+        val TIKTOK_PACKAGES = setOf(
+            "com.zhiliaoapp.musically",
+            "com.ss.android.ugc.trill",
+            "com.zhiliaoapp.musically.go"
+        )
+
+        fun isTikTokPackage(pkg: String?): Boolean {
+            if (pkg == null) return false
+            val lower = pkg.lowercase()
+            return TIKTOK_PACKAGES.contains(lower) ||
+                    lower.contains("musically") ||
+                    lower.contains("trill") ||
+                    lower == "tiktok"
+        }
+
+        fun getEffectiveLimitMs(pkg: String): Long {
+            val lower = pkg.lowercase()
+            val direct = appSpecificLimitsMap[lower] ?: appSpecificLimitsMap[pkg]
+            if (direct != null) return direct
+
+            if (isTikTokPackage(lower)) {
+                for (v in TIKTOK_PACKAGES) {
+                    val vLimit = appSpecificLimitsMap[v]
+                    if (vLimit != null) return vLimit
+                }
+            }
+            return dailyBudgetMillisCached
+        }
+
+        fun getEffectiveUsageSec(pkg: String): Long {
+            val lower = pkg.lowercase()
+            var used = todayUsageSecondsCache[lower] ?: todayUsageSecondsCache[pkg] ?: 0L
+            if (isTikTokPackage(lower)) {
+                for (v in TIKTOK_PACKAGES) {
+                    val vUsed = todayUsageSecondsCache[v] ?: 0L
+                    if (vUsed > used) used = vUsed
+                }
+            }
+            return used
+        }
+
         fun isEnforcementActive(context: Context): Boolean {
             if (isEnforcementStateActive) return true
             val prefs = context.getSharedPreferences("xakame_blocker_prefs", Context.MODE_PRIVATE)
@@ -54,19 +95,30 @@ class BlockerService : Service() {
                 set
             }
 
-            val isTargetBlocked = blocked.any { it.equals(lowerPkg, ignoreCase = true) }
+            val isTargetBlocked = blocked.any { it.equals(lowerPkg, ignoreCase = true) } ||
+                    (isTikTokPackage(lowerPkg) && blocked.any { isTikTokPackage(it) })
             if (!isTargetBlocked) return false
 
             val now = System.currentTimeMillis()
-            val passExpiry = emergencyPassesMap[lowerPkg] ?: emergencyPassesMap[pkg] ?: 0L
+
+            val passExpiry = if (isTikTokPackage(lowerPkg)) {
+                var maxPass = emergencyPassesMap[lowerPkg] ?: 0L
+                for (v in TIKTOK_PACKAGES) {
+                    val p = emergencyPassesMap[v] ?: 0L
+                    if (p > maxPass) maxPass = p
+                }
+                maxPass
+            } else {
+                emergencyPassesMap[lowerPkg] ?: emergencyPassesMap[pkg] ?: 0L
+            }
             if (now < passExpiry) return false
 
             val isFocus = isFocusActiveCached && (focusEndTimeMsCached <= 0L || now < focusEndTimeMsCached)
             if (isFocus) return true
 
-            val limitMs = appSpecificLimitsMap[lowerPkg] ?: appSpecificLimitsMap[pkg] ?: dailyBudgetMillisCached
+            val limitMs = getEffectiveLimitMs(lowerPkg)
             val limitSec = limitMs / 1000L
-            val usedSec = todayUsageSecondsCache[lowerPkg] ?: todayUsageSecondsCache[pkg] ?: 0L
+            val usedSec = getEffectiveUsageSec(lowerPkg)
 
             if (limitSec > 0 && usedSec >= limitSec) {
                 return true
@@ -79,14 +131,15 @@ class BlockerService : Service() {
             if (prefsFocus && (prefsFocusEnd <= 0L || now < prefsFocusEnd)) {
                 return true
             }
+            if (prefs.getBoolean("is_any_limit_exceeded", false)) {
+                return usedSec >= limitSec
+            }
 
             return false
         }
 
         fun getPackageUsageMs(pkg: String, context: Context): Long {
-            val lowerPkg = pkg.lowercase()
-            val usedSec = todayUsageSecondsCache[lowerPkg] ?: todayUsageSecondsCache[pkg] ?: 0L
-            return usedSec * 1000L
+            return getEffectiveUsageSec(pkg) * 1000L
         }
     }
 
@@ -176,7 +229,7 @@ class BlockerService : Service() {
             lastFullUsageSyncTime = 0L
             notified80Set.clear()
             notified100Set.clear()
-            prefs.edit().putLong("allow_settings_until", 0L).apply()
+            prefs.edit().putLong("allow_settings_until", 0L).commit()
             sendAlertNotification(
                 id = 999,
                 title = "Maalin Cusub & Xad Cusub 🌄",
@@ -317,6 +370,11 @@ class BlockerService : Service() {
             val expiry = System.currentTimeMillis() + (minutes * 60 * 1000L)
             if (!pkg.isNullOrEmpty()) {
                 emergencyPassUntil[pkg] = expiry
+                if (isTikTokPackage(pkg)) {
+                    for (v in TIKTOK_PACKAGES) {
+                        emergencyPassUntil[v] = expiry
+                    }
+                }
             } else {
                 for (p in blockedPackages) {
                     emergencyPassUntil[p] = expiry
@@ -338,7 +396,7 @@ class BlockerService : Service() {
         if (action == "ALLOW_SETTINGS_TEMPORARILY") {
             val seconds = intent.getIntExtra("seconds", 60)
             allowSettingsUntilTimestamp = System.currentTimeMillis() + (seconds * 1000L)
-            prefs.edit().putLong("allow_settings_until", allowSettingsUntilTimestamp).apply()
+            prefs.edit().putLong("allow_settings_until", allowSettingsUntilTimestamp).commit()
             return START_STICKY
         }
 
@@ -350,7 +408,7 @@ class BlockerService : Service() {
             prefs.edit()
                 .putBoolean("is_focus_active", isFocusActive)
                 .putLong("focus_end_time_ms", focusEndTimeMs)
-                .apply()
+                .commit()
             return START_STICKY
         }
 
@@ -368,11 +426,35 @@ class BlockerService : Service() {
             val limitsJson = org.json.JSONObject()
             for (key in limitsBundle.keySet()) {
                 val mins = limitsBundle.getInt(key)
-                appSpecificLimits[key] = mins * 60 * 1000L
+                val ms = mins * 60 * 1000L
+                appSpecificLimits[key] = ms
                 limitsJson.put(key, mins)
+
+                if (isTikTokPackage(key)) {
+                    for (variant in TIKTOK_PACKAGES) {
+                        appSpecificLimits[variant] = ms
+                        limitsJson.put(variant, mins)
+                    }
+                }
             }
             appSpecificLimitsMap = appSpecificLimits.toMap()
-            prefs.edit().putString("app_specific_limits_json", limitsJson.toString()).apply()
+            prefs.edit().putString("app_specific_limits_json", limitsJson.toString()).commit()
+        }
+
+        var configChanged = false
+        if (packages != null) {
+            val expandedPackages = packages.toMutableList()
+            if (packages.any { isTikTokPackage(it) }) {
+                for (variant in TIKTOK_PACKAGES) {
+                    if (!expandedPackages.contains(variant)) {
+                        expandedPackages.add(variant)
+                    }
+                }
+            }
+            blockedPackages = expandedPackages
+            blockedPackagesSet = expandedPackages.toSet()
+            prefs.edit().putStringSet("blocked_packages", expandedPackages.toSet()).commit()
+            configChanged = true
         }
 
         val editor = prefs.edit()
@@ -387,20 +469,30 @@ class BlockerService : Service() {
             editor.putBoolean("is_focus_active", isFocusActive)
                 .putLong("focus_end_time_ms", focusEndTimeMs)
         }
-        editor.apply()
-
-        var configChanged = false
-        if (packages != null) {
-            blockedPackages = packages
-            blockedPackagesSet = packages.toSet()
-            prefs.edit().putStringSet("blocked_packages", packages.toSet()).apply()
-            configChanged = true
-        }
+        editor.commit()
 
         monitoringHandler?.post {
-            if (configChanged || limitsBundle != null) {
-                syncTodayUsageFromSystem(System.currentTimeMillis())
+            syncTodayUsageFromSystem(System.currentTimeMillis())
+
+            val isFocusEnforced = isFocusActive && (focusEndTimeMs <= 0L || System.currentTimeMillis() < focusEndTimeMs)
+            val isLimitEnforced = isAnyBlockedAppLimitExceeded()
+            val isProtectionActive = isFocusEnforced || isLimitEnforced
+            isEnforcementStateActive = isProtectionActive
+            prefs.edit().putBoolean("is_any_limit_exceeded", isLimitEnforced).commit()
+
+            // If a blocked package is currently in the foreground and its limit has been reached, lock immediately
+            val fg = currentForegroundPackage
+            if (fg != null && isPackageBlockedAndLimitReached(fg, applicationContext)) {
+                if (!isOverlayVisible()) {
+                    launchHardLock(
+                        blockedPkg = fg,
+                        usageMs = getPackageUsageMs(fg, applicationContext),
+                        isSettings = false,
+                        isUninstall = false
+                    )
+                }
             }
+
             if (blockedPackages.isNotEmpty() && isScreenInteractive) {
                 monitoringHandler?.removeCallbacks(checkRunnable)
                 monitoringHandler?.post(checkRunnable)
@@ -441,7 +533,7 @@ class BlockerService : Service() {
 
     /**
      * Loads/refreshes configuration from SharedPreferences into in-memory variables.
-     * Guarantees zero disk reads on 1-second monitoring loop ticks.
+     * Guarantees zero disk reads on monitoring loop ticks.
      */
     private fun loadConfigFromPrefs(key: String?) {
         if (key == null || key == "is_focus_active") {
@@ -480,7 +572,13 @@ class BlockerService : Service() {
                     appSpecificLimits.clear()
                     while (keys.hasNext()) {
                         val k = keys.next()
-                        appSpecificLimits[k] = json.getInt(k) * 60 * 1000L
+                        val ms = json.getInt(k) * 60 * 1000L
+                        appSpecificLimits[k] = ms
+                        if (isTikTokPackage(k)) {
+                            for (v in TIKTOK_PACKAGES) {
+                                appSpecificLimits[v] = ms
+                            }
+                        }
                     }
                     appSpecificLimitsMap = appSpecificLimits.toMap()
                 } catch (_: Exception) {}
@@ -612,7 +710,7 @@ class BlockerService : Service() {
         val isLimitEnforced = isAnyBlockedAppLimitExceeded()
         val isProtectionActive = isFocusEnforced || isLimitEnforced
         isEnforcementStateActive = isProtectionActive
-        prefs.edit().putBoolean("is_any_limit_exceeded", isLimitEnforced).apply()
+        prefs.edit().putBoolean("is_any_limit_exceeded", isLimitEnforced).commit()
 
         // Fast 150ms check interval when protection is active for instantaneous enforcement
         val pollInterval = if (isProtectionActive) 150L else 1000L
@@ -666,8 +764,11 @@ class BlockerService : Service() {
             return pollInterval
         }
 
+        val isTargetBlocked = blockedPackages.contains(fgPkg) ||
+                (isTikTokPackage(fgPkg) && blockedPackages.any { isTikTokPackage(it) })
+
         // Increment in-memory second counter if currently inside a blocked app
-        if (blockedPackages.contains(fgPkg)) {
+        if (isTargetBlocked) {
             val currentSec = todayUsageSecondsMap[fgPkg] ?: 0L
             todayUsageSecondsMap[fgPkg] = currentSec + 1L
             todayUsageSecondsCache = todayUsageSecondsMap.toMap()
@@ -675,7 +776,7 @@ class BlockerService : Service() {
 
         // 3. Session tracking for 15-Minute Friction Breath
         if (fgPkg == currentSessionPackage) {
-            if (blockedPackages.contains(fgPkg)) {
+            if (isTargetBlocked) {
                 val sessionElapsed = now - currentSessionStartTime
                 if (sessionElapsed >= frictionIntervalMillis && !frictionTriggeredForSession) {
                     frictionTriggeredForSession = true
@@ -692,15 +793,23 @@ class BlockerService : Service() {
         }
 
         // 4. Continuous Enforcement on Every Tick (Hard Budget & Focus Mode)
-        if (blockedPackages.contains(fgPkg)) {
-            // Check if emergency pass is currently active
-            val passExpiry = emergencyPassUntil[fgPkg] ?: 0L
+        if (isTargetBlocked) {
+            val passExpiry = if (isTikTokPackage(fgPkg)) {
+                var maxPass = emergencyPassUntil[fgPkg] ?: 0L
+                for (v in TIKTOK_PACKAGES) {
+                    val p = emergencyPassUntil[v] ?: 0L
+                    if (p > maxPass) maxPass = p
+                }
+                maxPass
+            } else {
+                emergencyPassUntil[fgPkg] ?: 0L
+            }
             if (now < passExpiry) {
                 return pollInterval
             }
 
-            val usedSeconds = todayUsageSecondsMap[fgPkg] ?: 0L
-            val effectiveLimitMs = appSpecificLimits[fgPkg] ?: dailyBudgetMillis
+            val usedSeconds = getEffectiveUsageSec(fgPkg)
+            val effectiveLimitMs = getEffectiveLimitMs(fgPkg)
             val effectiveLimitSeconds = effectiveLimitMs / 1000L
 
             // 80% Usage Warning notification
@@ -709,7 +818,7 @@ class BlockerService : Service() {
                 notified80Set.add(fgPkg)
                 val remainingSec = effectiveLimitSeconds - usedSeconds
                 val remainingMin = maxOf(1L, remainingSec / 60L)
-                val appName = getAppLabel(fgPkg)
+                val appName = getCleanAppLabel(fgPkg)
                 sendAlertNotification(
                     id = fgPkg.hashCode() + 80,
                     title = "Digniin: $appName ⏳",
@@ -717,12 +826,12 @@ class BlockerService : Service() {
                 )
             }
 
-            val isLimitExceeded = usedSeconds >= effectiveLimitSeconds
+            val isLimitExceeded = effectiveLimitSeconds > 0 && usedSeconds >= effectiveLimitSeconds
 
             if (isLimitExceeded) {
                 if (!notified100Set.contains(fgPkg)) {
                     notified100Set.add(fgPkg)
-                    val appName = getAppLabel(fgPkg)
+                    val appName = getCleanAppLabel(fgPkg)
                     sendAlertNotification(
                         id = fgPkg.hashCode() + 100,
                         title = "Xadkaagii Wuu Dhammaaday 🔒",
@@ -784,10 +893,10 @@ class BlockerService : Service() {
     private fun isAnyBlockedAppLimitExceeded(): Boolean {
         if (blockedPackages.isEmpty()) return false
         for (pkg in blockedPackages) {
-            val limitMs = appSpecificLimits[pkg] ?: dailyBudgetMillis
+            val limitMs = getEffectiveLimitMs(pkg)
             val limitSec = limitMs / 1000L
-            val usedSec = todayUsageSecondsMap[pkg] ?: 0L
-            if (usedSec >= limitSec) {
+            val usedSec = getEffectiveUsageSec(pkg)
+            if (limitSec > 0 && usedSec >= limitSec) {
                 return true
             }
         }
@@ -802,12 +911,36 @@ class BlockerService : Service() {
                pkg == "com.google.android.gms" || pkg == "com.example.casood"
     }
 
-    private fun getAppLabel(packageName: String): String {
+    private fun getCleanAppLabel(packageName: String): String {
         return try {
             val appInfo = packageManager.getApplicationInfo(packageName, 0)
             packageManager.getApplicationLabel(appInfo).toString()
         } catch (_: Exception) {
-            packageName.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+            when {
+                packageName.contains("instagram") -> "Instagram"
+                packageName.contains("musically") || packageName.contains("trill") -> "TikTok"
+                packageName.contains("youtube") -> "YouTube"
+                packageName.contains("whatsapp") -> "WhatsApp"
+                packageName.contains("facebook") -> "Facebook"
+                packageName.contains("snapchat") -> "Snapchat"
+                packageName.contains("twitter") || packageName.contains(".x.") -> "X"
+                packageName.contains("telegram") -> "Telegram"
+                packageName.contains("pesam") -> "eFootball"
+                packageName.contains("chrome") -> "Chrome"
+                else -> {
+                    val parts = packageName.split('.')
+                    if (parts.size >= 2) {
+                        val main = if (parts[0] in listOf("com", "org", "net", "jp", "io") && parts.size >= 3) {
+                            if (parts[1] !in listOf("android", "google")) parts[1] else parts[2]
+                        } else {
+                            parts.last()
+                        }
+                        main.replaceFirstChar { it.uppercase() }
+                    } else {
+                        packageName.replaceFirstChar { it.uppercase() }
+                    }
+                }
+            }
         }
     }
 

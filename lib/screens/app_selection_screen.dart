@@ -102,9 +102,44 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
       // Sort alphabetically
       apps.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
+      // Deduplicate installed apps strictly by packageName and normalized name
+      final uniqueApps = <AppInfo>[];
+      final seenPackages = <String>{};
+      final seenNames = <String>{};
+      for (final a in apps) {
+        final p = a.packageName.toLowerCase();
+        final n = a.name.toLowerCase().trim();
+        if (!seenPackages.contains(p) && !seenNames.contains(n)) {
+          seenPackages.add(p);
+          seenNames.add(n);
+          uniqueApps.add(a);
+        }
+      }
+
+      // If initial onboarding and no apps selected yet, pre-select default popular apps IF installed
+      final isInitialOnboarding =
+          widget.goal != null || !provider.storage.onboardingComplete;
+      if (isInitialOnboarding && provider.blockedAppPackages.isEmpty) {
+        final defaultPackagesToSelect = <String>[];
+        for (final app in uniqueApps) {
+          final lowerPkg = app.packageName.toLowerCase();
+          final lowerName = app.name.toLowerCase();
+          if (lowerPkg == 'com.zhiliaoapp.musically' ||
+              lowerPkg == 'com.ss.android.ugc.trill' ||
+              lowerPkg == 'com.instagram.android' ||
+              lowerName == 'tiktok' ||
+              lowerName == 'instagram') {
+            defaultPackagesToSelect.add(app.packageName);
+          }
+        }
+        if (defaultPackagesToSelect.isNotEmpty) {
+          await provider.setBlockedApps(defaultPackagesToSelect);
+        }
+      }
+
       if (mounted) {
         setState(() {
-          _installedApps = apps;
+          _installedApps = uniqueApps;
           _isLoading = false;
         });
       }
@@ -169,7 +204,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                             : FontWeight.normal,
                       ),
                       backgroundColor: Colors.grey[800],
-                      onSelected: (_) {
+                      onSelected: (_) async {
                         Navigator.pop(ctx);
                         if (mins == currentLimit) return;
                         final isInitialOnboarding =
@@ -177,7 +212,18 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                             !provider.storage.onboardingComplete;
                         if (isInitialOnboarding || mins < currentLimit) {
                           AppSoundService.playSelection();
-                          provider.setAppLimit(app.packageName, mins);
+                          await provider.setAppLimit(app.packageName, mins);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Xadka  waxaa laga dhigay  daqiiqo.',
+                                ),
+                                backgroundColor: XakameTheme.amber,
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                          }
                         } else {
                           _handleLimitIncrease(context, provider, app, mins);
                         }
@@ -692,9 +738,20 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
               context,
             );
             if (granted) {
-              BlockerService.startMonitoring(provider);
+              await BlockerService.startMonitoring(provider);
             }
-            if (context.mounted) Navigator.pop(context);
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Xadka app-yada si guul leh ayaa loo keydiyay.',
+                  ),
+                  backgroundColor: Colors.green,
+                  duration: Duration(seconds: 2),
+                ),
+              );
+              Navigator.pop(context);
+            }
           }
         },
         backgroundColor: XakameTheme.amber,

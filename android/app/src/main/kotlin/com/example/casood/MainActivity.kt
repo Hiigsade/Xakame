@@ -288,6 +288,52 @@ class MainActivity: FlutterActivity() {
                     }
                     result.success(null)
                 }
+                "getAppsMetadata" -> {
+                    val packages = call.argument<List<String>>("packages") ?: emptyList()
+                    val pm = packageManager
+                    CoroutineScope(Dispatchers.IO).launch {
+                        val resultMap = mutableMapOf<String, Map<String, Any?>>()
+                        for (pkg in packages) {
+                            try {
+                                val appInfo = pm.getApplicationInfo(pkg, 0)
+                                val label = pm.getApplicationLabel(appInfo).toString()
+                                val drawable = pm.getApplicationIcon(appInfo)
+                                val bitmap = if (drawable is android.graphics.drawable.BitmapDrawable) {
+                                    drawable.bitmap
+                                } else {
+                                    val bmp = android.graphics.Bitmap.createBitmap(
+                                        drawable.intrinsicWidth.coerceAtLeast(1),
+                                        drawable.intrinsicHeight.coerceAtLeast(1),
+                                        android.graphics.Bitmap.Config.ARGB_8888
+                                    )
+                                    val canvas = android.graphics.Canvas(bmp)
+                                    drawable.setBounds(0, 0, canvas.width, canvas.height)
+                                    drawable.draw(canvas)
+                                    bmp
+                                }
+                                val stream = java.io.ByteArrayOutputStream()
+                                val scaled = if (bitmap.width > 96 || bitmap.height > 96) {
+                                    android.graphics.Bitmap.createScaledBitmap(bitmap, 72, 72, true)
+                                } else {
+                                    bitmap
+                                }
+                                scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 85, stream)
+                                resultMap[pkg] = mapOf(
+                                    "name" to label,
+                                    "icon" to stream.toByteArray()
+                                )
+                            } catch (_: Exception) {
+                                resultMap[pkg] = mapOf(
+                                    "name" to getCleanAppLabel(pkg),
+                                    "icon" to null
+                                )
+                            }
+                        }
+                        withContext(Dispatchers.Main) {
+                            result.success(resultMap)
+                        }
+                    }
+                }
                 "getExactDeviceUsageStats" -> {
                     var startMs = (call.argument<Number>("startTime"))?.toLong() ?: 0L
                     val endMs = (call.argument<Number>("endTime"))?.toLong() ?: System.currentTimeMillis()
@@ -369,6 +415,39 @@ class MainActivity: FlutterActivity() {
                 android.os.Handler(android.os.Looper.getMainLooper()).post(sendAction)
             } else {
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(sendAction, 200)
+            }
+        }
+    }
+
+    private fun getCleanAppLabel(packageName: String): String {
+        return try {
+            val appInfo = packageManager.getApplicationInfo(packageName, 0)
+            packageManager.getApplicationLabel(appInfo).toString()
+        } catch (_: Exception) {
+            when {
+                packageName.contains("instagram") -> "Instagram"
+                packageName.contains("musically") || packageName.contains("trill") -> "TikTok"
+                packageName.contains("youtube") -> "YouTube"
+                packageName.contains("whatsapp") -> "WhatsApp"
+                packageName.contains("facebook") -> "Facebook"
+                packageName.contains("snapchat") -> "Snapchat"
+                packageName.contains("twitter") || packageName.contains(".x.") -> "X"
+                packageName.contains("telegram") -> "Telegram"
+                packageName.contains("pesam") -> "eFootball"
+                packageName.contains("chrome") -> "Chrome"
+                else -> {
+                    val parts = packageName.split('.')
+                    if (parts.size >= 2) {
+                        val main = if (parts[0] in listOf("com", "org", "net", "jp", "io") && parts.size >= 3) {
+                            if (parts[1] !in listOf("android", "google")) parts[1] else parts[2]
+                        } else {
+                            parts.last()
+                        }
+                        main.replaceFirstChar { it.uppercase() }
+                    } else {
+                        packageName.replaceFirstChar { it.uppercase() }
+                    }
+                }
             }
         }
     }

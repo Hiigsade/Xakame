@@ -185,7 +185,7 @@ class _InsightsScreenState extends State<InsightsScreen>
       } else if (pkg == 'android') {
         displayName = 'Android System';
       } else {
-        displayName = pkg.split('.').last;
+        displayName = AppIconCache.instance.getName(pkg);
       }
 
       aggregated.add(

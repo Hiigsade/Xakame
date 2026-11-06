@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/focus_session.dart';
 import '../utils/time_utils.dart';
+import '../widgets/app_icon_image.dart';
 
 /// Centralized persistence service using SharedPreferences.
 class StorageService {
@@ -17,11 +18,14 @@ class StorageService {
   static const _keyNotificationsEnabled = 'notificationsEnabled';
   static const _keyStrictModeEnabled = 'strictModeEnabled';
   static const _keyHoursPerDay = 'hoursPerDay';
+  static const _keyAppNamesCache = 'cachedAppNames';
 
   late SharedPreferences _prefs;
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    // Warm up AppIconCache immediately with saved app names on app startup
+    AppIconCache.instance.putNames(getCachedAppNames());
   }
 
   // ── User Name ──
@@ -43,10 +47,84 @@ class StorageService {
   Future<void> setHoursPerDay(int h) => _prefs.setInt(_keyHoursPerDay, h);
 
   // ── Blocked Apps ──
-  List<String> get blockedApps =>
-      _prefs.getStringList(_keyBlockedApps) ?? ['TikTok', 'Instagram'];
-  Future<void> setBlockedApps(List<String> apps) =>
-      _prefs.setStringList(_keyBlockedApps, apps);
+  List<String> get blockedApps {
+    final list = _prefs.getStringList(_keyBlockedApps);
+    if (list == null) {
+      return [];
+    }
+    return sanitizeAndDeduplicatePackages(list);
+  }
+
+  Future<void> setBlockedApps(List<String> apps) async {
+    final sanitized = sanitizeAndDeduplicatePackages(apps);
+    await _prefs.setStringList(_keyBlockedApps, sanitized);
+  }
+
+  static List<String> sanitizeAndDeduplicatePackages(
+    Iterable<String> rawList, {
+    List<String>? installedPackages,
+  }) {
+    final result = <String>[];
+    final seen = <String>{};
+
+    for (final raw in rawList) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) continue;
+
+      String resolved = trimmed;
+
+      // Handle legacy/fake app names stored directly as strings without dots
+      if (!trimmed.contains('.')) {
+        final lower = trimmed.toLowerCase();
+        if (lower == 'tiktok') {
+          if (installedPackages != null &&
+              installedPackages.contains('com.ss.android.ugc.trill')) {
+            resolved = 'com.ss.android.ugc.trill';
+          } else {
+            resolved = 'com.zhiliaoapp.musically';
+          }
+        } else if (lower == 'instagram') {
+          resolved = 'com.instagram.android';
+        } else if (lower == 'youtube') {
+          resolved = 'com.google.android.youtube';
+        } else if (lower == 'facebook') {
+          resolved = 'com.facebook.katana';
+        } else if (lower == 'snapchat') {
+          resolved = 'com.snapchat.android';
+        } else if (lower == 'x' || lower == 'twitter') {
+          resolved = 'com.twitter.android';
+        } else {
+          continue;
+        }
+      }
+
+      final key = resolved.toLowerCase();
+      if (!seen.contains(key)) {
+        seen.add(key);
+        result.add(resolved);
+      }
+    }
+    return result;
+  }
+
+  // ── Cached App Human-Readable Names ──
+  Map<String, String> getCachedAppNames() {
+    final raw = _prefs.getString(_keyAppNamesCache);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, v.toString()));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveCachedAppNames(Map<String, String> names) async {
+    final current = getCachedAppNames();
+    current.addAll(names);
+    await _prefs.setString(_keyAppNamesCache, jsonEncode(current));
+    AppIconCache.instance.putNames(names);
+  }
 
   // ── Pomodoro Duration (min) ──
   int get pomodoroDuration => _prefs.getInt(_keyPomodoroDuration) ?? 25;
@@ -165,6 +243,9 @@ class StorageService {
         .fold(0, (sum, s) => sum + s.durationMinutes);
   }
 
+  List<FocusSession> getFocusSessions() => getSessions();
+  Future<void> saveFocusSession(FocusSession session) => addSession(session);
+
   // ── Focus Session State ──
   static const _keyFocusSessionEndTime = 'focusSessionEndTime';
 
@@ -184,13 +265,13 @@ class StorageService {
     return DateTime.now().millisecondsSinceEpoch < end;
   }
 
-  // ── Tomorrow Effect (Pending Midnight App Changes) ──
+  // ── The Tomorrow Effect: Pending App Changes (12:00 AM) ──
   static const _keyPendingAppChanges = 'pending_app_changes';
 
-  static int getNextMidnightTimestamp([DateTime? fromTime]) {
-    final now = fromTime ?? DateTime.now();
-    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
-    return nextMidnight.millisecondsSinceEpoch;
+  static int getNextMidnightTimestamp([DateTime? referenceTime]) {
+    final now = referenceTime ?? DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1, 0, 0, 0);
+    return tomorrow.millisecondsSinceEpoch;
   }
 
   Map<String, Map<String, dynamic>> getPendingAppChanges() {
@@ -212,70 +293,58 @@ class StorageService {
 
   Future<void> setPendingAppChange(
     String packageName,
-    Map<String, dynamic> change,
+    Map<String, dynamic> changeData,
   ) async {
-    final map = getPendingAppChanges();
-    map[packageName] = change;
-    await _prefs.setString(_keyPendingAppChanges, jsonEncode(map));
+    final changes = getPendingAppChanges();
+    changes[packageName] = changeData;
+    await _prefs.setString(_keyPendingAppChanges, jsonEncode(changes));
   }
 
   Future<void> removePendingAppChange(String packageName) async {
-    final map = getPendingAppChanges();
-    if (map.containsKey(packageName)) {
-      map.remove(packageName);
-      await _prefs.setString(_keyPendingAppChanges, jsonEncode(map));
+    final changes = getPendingAppChanges();
+    if (changes.containsKey(packageName)) {
+      changes.remove(packageName);
+      await _prefs.setString(_keyPendingAppChanges, jsonEncode(changes));
     }
   }
 
-  Future<void> clearPendingAppChanges() async {
-    await _prefs.remove(_keyPendingAppChanges);
-  }
+  Future<bool> applyPendingAppChangesIfDue([DateTime? testCurrentTime]) async {
+    final nowMs = (testCurrentTime ?? DateTime.now()).millisecondsSinceEpoch;
+    final changes = getPendingAppChanges();
+    if (changes.isEmpty) return false;
 
-  Future<bool> applyPendingAppChangesIfDue([DateTime? currentTime]) async {
-    final pending = getPendingAppChanges();
-    if (pending.isEmpty) return false;
-
-    final now = (currentTime ?? DateTime.now()).millisecondsSinceEpoch;
     bool hasChanged = false;
     final List<String> currentBlocked = List.from(blockedApps);
-    final Map<String, int> currentLimits = getAppLimits();
-    final List<String> resolvedPackages = [];
+    final List<String> toRemove = [];
 
-    for (final entry in pending.entries) {
+    for (final entry in changes.entries) {
       final pkg = entry.key;
-      final change = entry.value;
-      final effectiveTimestamp =
-          (change['effectiveTimestamp'] as num?)?.toInt() ?? 0;
+      final data = entry.value;
+      final effectiveTs = (data['effectiveTimestamp'] as num?)?.toInt() ?? 0;
 
-      if (now >= effectiveTimestamp) {
-        final action = change['action'] as String?;
+      if (nowMs >= effectiveTs) {
+        final action = data['action'] as String?;
         if (action == 'unblock') {
           currentBlocked.remove(pkg);
+          toRemove.add(pkg);
           hasChanged = true;
         } else if (action == 'increase_limit') {
-          final newLimit = (change['newLimitMinutes'] as num?)?.toInt();
+          final newLimit = (data['newLimitMinutes'] as num?)?.toInt();
           if (newLimit != null) {
-            currentLimits[pkg] = newLimit;
-            hasChanged = true;
+            await setAppLimit(pkg, newLimit);
           }
+          toRemove.add(pkg);
+          hasChanged = true;
         }
-        resolvedPackages.add(pkg);
       }
-    }
-
-    if (resolvedPackages.isNotEmpty) {
-      for (final pkg in resolvedPackages) {
-        pending.remove(pkg);
-      }
-      await _prefs.setString(_keyPendingAppChanges, jsonEncode(pending));
     }
 
     if (hasChanged) {
-      await _prefs.setStringList(_keyBlockedApps, currentBlocked);
-      await _prefs.setString(
-        _keyIndividualAppLimits,
-        jsonEncode(currentLimits),
-      );
+      for (final pkg in toRemove) {
+        changes.remove(pkg);
+      }
+      await _prefs.setString(_keyPendingAppChanges, jsonEncode(changes));
+      await setBlockedApps(currentBlocked);
     }
 
     return hasChanged;
