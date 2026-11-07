@@ -33,7 +33,13 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
   @override
   void initState() {
     super.initState();
-    _loadApps();
+    final provider = context.read<AppProvider>();
+    if (provider.appsLoaded && provider.cachedFilteredApps.isNotEmpty) {
+      _installedApps = provider.cachedFilteredApps;
+      _isLoading = false;
+    } else {
+      _loadApps();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<AppProvider>().applyPendingAppChangesIfDue();
@@ -217,7 +223,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  'Xadka ${app.name} waxaa laga dhigay $mins daqiiqo.',
+                                  'Xadka  waxaa laga dhigay  daqiiqo.',
                                 ),
                                 backgroundColor: XakameTheme.amber,
                                 duration: const Duration(seconds: 2),
@@ -787,13 +793,8 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
               (route) => false,
             );
           } else {
-            // Updating from Settings
-            final granted = await BlockerService.checkAndRequestPermissions(
-              context,
-            );
-            if (granted) {
-              await BlockerService.startMonitoring(provider);
-            }
+            // Updating from Settings: sync immediately to background service
+            await BlockerService.startMonitoring(provider);
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(

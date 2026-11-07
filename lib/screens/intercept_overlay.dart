@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -92,6 +93,12 @@ class _InterceptOverlayState extends State<InterceptOverlay> {
     } else {
       return '$minutes daqiiqo';
     }
+  }
+
+  @override
+  void dispose() {
+    unawaited(BlockerService.setOverlayVisible(false));
+    super.dispose();
   }
 
   @override

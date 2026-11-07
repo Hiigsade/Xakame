@@ -143,7 +143,16 @@ class XakameAccessibilityService : AccessibilityService() {
                         fullText.contains("allow display over other apps") ||
                         fullText.contains("permit usage access") ||
                         fullText.contains("usage access") ||
-                        fullText.contains("xogta isticmaalka")
+                        fullText.contains("xogta isticmaalka") ||
+                        fullText.contains("clear data") ||
+                        fullText.contains("storage") ||
+                        fullText.contains("uninstall") ||
+                        fullText.contains("tirtir") ||
+                        fullText.contains("permissions") ||
+                        fullText.contains("ogolaansho") ||
+                        fullText.contains("special app access") ||
+                        fullText.contains("modify system settings") ||
+                        fullText.contains("battery")
 
                 if (hasXakame && isAppDetailsOrPermissionPage) {
                     BlockerService.isXakameSettingsBlocked = true

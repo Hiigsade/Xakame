@@ -207,10 +207,26 @@ class BlockerService {
     return {};
   }
 
+  static Future<bool> isAccessibilityEnabled() async {
+    try {
+      final bool? res = await platform.invokeMethod('isAccessibilityEnabled');
+      return res ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> openAccessibilitySettings() async {
+    try {
+      await platform.invokeMethod('openAccessibilitySettings');
+    } catch (_) {}
+  }
+
   static Future<bool> hasAllPermissions() async {
     bool usageGranted = await UsageStats.checkUsagePermission() ?? false;
     bool overlayGranted = await Permission.systemAlertWindow.isGranted;
-    return usageGranted && overlayGranted;
+    bool accessibilityGranted = await isAccessibilityEnabled();
+    return usageGranted && overlayGranted && accessibilityGranted;
   }
 
   static Future<bool> checkAndRequestPermissions(BuildContext context) async {
@@ -323,6 +339,7 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
     with WidgetsBindingObserver {
   bool _usageGranted = false;
   bool _overlayGranted = false;
+  bool _accessibilityGranted = false;
   bool _batteryGranted = false;
 
   @override
@@ -348,11 +365,13 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
   Future<void> _checkStatus() async {
     bool usage = await UsageStats.checkUsagePermission() ?? false;
     bool overlay = await Permission.systemAlertWindow.isGranted;
+    bool accessibility = await BlockerService.isAccessibilityEnabled();
     bool battery = await BlockerService.isIgnoringBatteryOptimizations();
     if (mounted) {
       setState(() {
         _usageGranted = usage;
         _overlayGranted = overlay;
+        _accessibilityGranted = accessibility;
         _batteryGranted = battery;
       });
     }
@@ -433,7 +452,19 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
               ),
               const SizedBox(height: 12),
               _buildPermissionTile(
-                title: '3. Shaqada Joogtada Ah (Batariga Bilaa Xadka Ah)',
+                title: '3. Adeegga Gaarka ah (Accessibility Service)',
+                subtitle:
+                    'Si uu isla markiiba u qabto app-ka la xannibay iyo tirtiridda.',
+                icon: Icons.accessibility_new_rounded,
+                isGranted: _accessibilityGranted,
+                onTap: () async {
+                  await BlockerService.openAccessibilitySettings();
+                  _checkStatus();
+                },
+              ),
+              const SizedBox(height: 12),
+              _buildPermissionTile(
+                title: '4. Shaqada Joogtada Ah (Batariga Bilaa Xadka Ah)',
                 subtitle:
                     'Si aysan Tecno, Infinix, ama Samsung gadaal uga damin barnaamijka.',
                 icon: Icons.battery_charging_full_rounded,

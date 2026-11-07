@@ -29,6 +29,10 @@ class MainActivity: FlutterActivity() {
 
         fun canShowOverlay(): Boolean {
             val now = System.currentTimeMillis()
+            // Self-healing: if overlay was marked showing but more than 3 seconds elapsed and MainActivity is not active, reset
+            if (isOverlayShowing && (now - lastOverlayLaunchTime > 3000L) && !isMainActivityResumed) {
+                dismissOverlay()
+            }
             if (isOverlayShowing) return false
             if (now - lastOverlayLaunchTime < 1000L) return false
             return true
@@ -55,7 +59,12 @@ class MainActivity: FlutterActivity() {
     override fun onPause() {
         super.onPause()
         isMainActivityResumed = false
-        // Keep atomic isOverlayShowing flag active until user explicitly closes overlay
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // When activity stops (e.g. user goes to home screen or another app), reset overlay lock
+        dismissOverlay()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -189,6 +198,25 @@ class MainActivity: FlutterActivity() {
                             // ignore
                         }
                     }
+                    result.success(null)
+                }
+                "isAccessibilityEnabled" -> {
+                    result.success(isAccessibilityServiceEnabled())
+                }
+                "openAccessibilitySettings" -> {
+                    val bypassIntent = Intent(this, BlockerService::class.java).apply {
+                        action = "ALLOW_SETTINGS_TEMPORARILY"
+                        putExtra("seconds", 60)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        startForegroundService(bypassIntent)
+                    } else {
+                        startService(bypassIntent)
+                    }
+                    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
                     result.success(null)
                 }
                 "isIgnoringBatteryOptimizations" -> {
@@ -417,6 +445,25 @@ class MainActivity: FlutterActivity() {
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(sendAction, 200)
             }
         }
+    }
+
+    private fun isAccessibilityServiceEnabled(): Boolean {
+        if (XakameAccessibilityService.isRunning) return true
+        val expectedComponentName = ComponentName(this, XakameAccessibilityService::class.java)
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val colonSplitter = android.text.TextUtils.SimpleStringSplitter(':')
+        colonSplitter.setString(enabledServices)
+        while (colonSplitter.hasNext()) {
+            val componentNameString = colonSplitter.next()
+            val enabledComponent = ComponentName.unflattenFromString(componentNameString)
+            if (enabledComponent != null && enabledComponent == expectedComponentName) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun getCleanAppLabel(packageName: String): String {

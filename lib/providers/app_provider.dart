@@ -17,12 +17,52 @@ class AppProvider extends ChangeNotifier {
 
   // ── Global Caches ──
   List<AppInfo> _installedAppsCache = [];
+  List<AppInfo> _cachedFilteredApps = [];
   bool _appsLoaded = false;
   final Map<String, AppInfo> _appInfoMap = {};
 
   List<AppInfo> get installedAppsCache => _installedAppsCache;
+  List<AppInfo> get cachedFilteredApps => _cachedFilteredApps;
   bool get appsLoaded => _appsLoaded;
   AppInfo? getAppInfo(String pkg) => _appInfoMap[pkg];
+
+  static bool isCriticalSystemApp(String packageName, String appName) {
+    final pkg = packageName.toLowerCase();
+    final name = appName.toLowerCase();
+    if (pkg.contains('dialer') ||
+        pkg.contains('telecom') ||
+        pkg.contains('telephony') ||
+        pkg.contains('phone') ||
+        pkg == 'com.android.phone' ||
+        pkg == 'com.android.server.telecom') {
+      return true;
+    }
+    if (pkg.contains('emergency') ||
+        pkg.contains('safetyhub') ||
+        pkg.contains('safetyassurance') ||
+        pkg.contains('sos')) {
+      return true;
+    }
+    if (pkg == 'com.android.settings' ||
+        pkg == 'com.google.android.settings' ||
+        pkg == 'com.android.systemui' ||
+        pkg == 'com.android.packageinstaller' ||
+        pkg == 'com.google.android.packageinstaller' ||
+        pkg == 'com.google.android.gms' ||
+        pkg == 'com.android.vending') {
+      return true;
+    }
+    if (pkg == 'com.example.casood' || name == 'xakame') {
+      return true;
+    }
+    if (name == 'phone' ||
+        name == 'dialer' ||
+        name == 'emergency' ||
+        name == 'settings') {
+      return true;
+    }
+    return false;
+  }
 
   Future<void> _prefetchApps() async {
     try {
@@ -42,6 +82,25 @@ class AppProvider extends ChangeNotifier {
           nameMap[a.packageName] = a.name;
         }
       }
+
+      // Pre-filter and deduplicate for instant 0ms AppSelectionScreen render
+      final filtered = apps
+          .where((app) => !isCriticalSystemApp(app.packageName, app.name))
+          .toList();
+      final unique = <AppInfo>[];
+      final seenP = <String>{};
+      final seenN = <String>{};
+      for (final a in filtered) {
+        final p = a.packageName.toLowerCase();
+        final n = a.name.toLowerCase().trim();
+        if (!seenP.contains(p) && !seenN.contains(n)) {
+          seenP.add(p);
+          seenN.add(n);
+          unique.add(a);
+        }
+      }
+      _cachedFilteredApps = unique;
+
       unawaited(storage.saveCachedAppNames(nameMap));
       _appsLoaded = true;
       notifyListeners();

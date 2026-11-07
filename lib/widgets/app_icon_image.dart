@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:installed_apps/app_info.dart';
+import '../services/blocker_service.dart';
 
 /// In-memory singleton cache for installed app icons and human-readable display names.
 /// Prevents redundant JNI MethodChannel fetching, eliminates raw package segment fallbacks,
@@ -112,7 +113,7 @@ class AppIconCache {
 
 /// Performant App Icon Widget wrapped with RepaintBoundary and gaplessPlayback
 /// to guarantee smooth 60fps scrolling and eliminate raster-cache flicker.
-class AppIconImage extends StatelessWidget {
+class AppIconImage extends StatefulWidget {
   final dynamic icon;
   final String? packageName;
   final double size;
@@ -127,36 +128,99 @@ class AppIconImage extends StatelessWidget {
   });
 
   @override
+  State<AppIconImage> createState() => _AppIconImageState();
+}
+
+class _AppIconImageState extends State<AppIconImage> {
+  Uint8List? _bytes;
+  bool _fetching = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveIcon();
+  }
+
+  @override
+  void didUpdateWidget(AppIconImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.icon != oldWidget.icon ||
+        widget.packageName != oldWidget.packageName) {
+      _resolveIcon();
+    }
+  }
+
+  void _resolveIcon() {
+    if (widget.icon is Uint8List) {
+      _bytes = widget.icon as Uint8List;
+      return;
+    }
+    final pkg = widget.packageName;
+    if (pkg != null) {
+      final cached = AppIconCache.instance.getIcon(pkg);
+      if (cached != null) {
+        _bytes = cached;
+        return;
+      }
+      if (!_fetching) {
+        _fetching = true;
+        BlockerService.getAppsMetadata([pkg])
+            .then((meta) {
+              if (mounted) {
+                final iconBytes = meta[pkg]?['icon'] as Uint8List?;
+                if (iconBytes != null) {
+                  AppIconCache.instance.put(
+                    pkg,
+                    meta[pkg]?['name'] as String? ?? '',
+                    iconBytes,
+                  );
+                  setState(() {
+                    _bytes = iconBytes;
+                  });
+                }
+              }
+            })
+            .catchError((_) {})
+            .whenComplete(() {
+              _fetching = false;
+            });
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final Uint8List? cachedBytes = (icon is Uint8List)
-        ? (icon as Uint8List)
-        : (packageName != null
-              ? AppIconCache.instance.getIcon(packageName!)
-              : null);
+    final cachedBytes =
+        _bytes ??
+        (widget.icon is Uint8List
+            ? (widget.icon as Uint8List)
+            : (widget.packageName != null
+                  ? AppIconCache.instance.getIcon(widget.packageName!)
+                  : null));
 
     return RepaintBoundary(
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
+        borderRadius: BorderRadius.circular(widget.borderRadius),
         child: cachedBytes != null
             ? Image.memory(
                 cachedBytes,
-                width: size,
-                height: size,
+                width: widget.size,
+                height: widget.size,
                 fit: BoxFit.cover,
                 gaplessPlayback: true,
-                cacheWidth: (size * 2).round(),
-                cacheHeight: (size * 2).round(),
+                cacheWidth: (widget.size * 2).round(),
+                cacheHeight: (widget.size * 2).round(),
               )
             : Container(
-                width: size,
-                height: size,
+                width: widget.size,
+                height: widget.size,
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(borderRadius),
+                  borderRadius: BorderRadius.circular(widget.borderRadius),
                 ),
                 child: Icon(
                   Icons.apps_rounded,
-                  size: size * 0.6,
+                  size: widget.size * 0.6,
                   color: Colors.white38,
                 ),
               ),

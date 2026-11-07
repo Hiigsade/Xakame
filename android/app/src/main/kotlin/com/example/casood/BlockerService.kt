@@ -81,7 +81,20 @@ class BlockerService : Service() {
             val focusEnd = prefs.getLong("focus_end_time_ms", 0L)
             val now = System.currentTimeMillis()
             if (isFocus && (focusEnd <= 0L || now < focusEnd)) return true
-            return prefs.getBoolean("is_any_limit_exceeded", false)
+            if (prefs.getBoolean("is_any_limit_exceeded", false)) return true
+
+            // Fast check across all blocked packages
+            val blocked = blockedPackagesSet.ifEmpty {
+                prefs.getStringSet("blocked_packages", emptySet()) ?: emptySet()
+            }
+            for (p in blocked) {
+                val lim = getEffectiveLimitMs(p) / 1000L
+                val used = getEffectiveUsageSec(p)
+                if (lim > 0 && used >= lim) {
+                    return true
+                }
+            }
+            return false
         }
 
         fun isPackageBlockedAndLimitReached(pkg: String, context: Context): Boolean {
@@ -118,7 +131,53 @@ class BlockerService : Service() {
 
             val limitMs = getEffectiveLimitMs(lowerPkg)
             val limitSec = limitMs / 1000L
-            val usedSec = getEffectiveUsageSec(lowerPkg)
+            var usedSec = getEffectiveUsageSec(lowerPkg)
+
+            if (limitSec > 0 && usedSec >= limitSec) {
+                return true
+            }
+
+            // On-demand live check from UsageStatsManager if cache not yet populated
+            if (limitSec > 0 && usedSec < limitSec) {
+                try {
+                    val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+                    if (usm != null) {
+                        val cal = Calendar.getInstance().apply {
+                            set(Calendar.HOUR_OF_DAY, 0)
+                            set(Calendar.MINUTE, 0)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }
+                        val startToday = cal.timeInMillis
+                        val nowMs = System.currentTimeMillis()
+                        val dailyList = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startToday, nowMs)
+                        var maxMs = 0L
+                        val isTikTok = isTikTokPackage(lowerPkg)
+                        if (dailyList != null) {
+                            for (stat in dailyList) {
+                                val sPkg = stat.packageName ?: continue
+                                if (sPkg.equals(lowerPkg, ignoreCase = true) || (isTikTok && isTikTokPackage(sPkg))) {
+                                    if (stat.totalTimeInForeground > maxMs) {
+                                        maxMs = stat.totalTimeInForeground
+                                    }
+                                }
+                            }
+                        }
+                        val liveSec = maxMs / 1000L
+                        if (liveSec > usedSec) {
+                            usedSec = liveSec
+                            val updated = todayUsageSecondsCache.toMutableMap()
+                            updated[lowerPkg] = liveSec
+                            if (isTikTok) {
+                                for (v in TIKTOK_PACKAGES) {
+                                    updated[v] = liveSec
+                                }
+                            }
+                            todayUsageSecondsCache = updated
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
 
             if (limitSec > 0 && usedSec >= limitSec) {
                 return true
@@ -428,11 +487,13 @@ class BlockerService : Service() {
                 val mins = limitsBundle.getInt(key)
                 val ms = mins * 60 * 1000L
                 appSpecificLimits[key] = ms
+                appSpecificLimits[key.lowercase()] = ms
                 limitsJson.put(key, mins)
 
                 if (isTikTokPackage(key)) {
                     for (variant in TIKTOK_PACKAGES) {
                         appSpecificLimits[variant] = ms
+                        appSpecificLimits[variant.lowercase()] = ms
                         limitsJson.put(variant, mins)
                     }
                 }
@@ -601,14 +662,45 @@ class BlockerService : Service() {
         }
         val startOfToday = calendar.timeInMillis
         try {
-            val allStats = UsageCalculator.calculateAllUsage(usageStatsManager, startOfToday, now)
-            for (pkg in blockedPackages) {
-                val systemMs = allStats[pkg] ?: 0L
-                val systemSec = systemMs / 1000L
-                val inMemSec = todayUsageSecondsMap[pkg] ?: 0L
-                // Retain maximum of system reported and real-time second counter
-                todayUsageSecondsMap[pkg] = maxOf(systemSec, inMemSec)
+            // 1. Android OS pre-aggregated daily stats
+            val dailyList = usageStatsManager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfToday, now)
+            if (dailyList != null) {
+                for (stat in dailyList) {
+                    val p = stat.packageName ?: continue
+                    if (stat.totalTimeInForeground > 0L) {
+                        val sec = stat.totalTimeInForeground / 1000L
+                        val cur = todayUsageSecondsMap[p] ?: 0L
+                        val maxSec = maxOf(cur, sec)
+                        todayUsageSecondsMap[p] = maxSec
+                        todayUsageSecondsMap[p.lowercase()] = maxSec
+                    }
+                }
             }
+
+            // 2. High-precision event-based usage
+            val allStats = UsageCalculator.calculateAllUsage(usageStatsManager, startOfToday, now)
+            for ((pkg, systemMs) in allStats) {
+                if (pkg.isNotEmpty() && systemMs > 0L) {
+                    val systemSec = systemMs / 1000L
+                    val inMemSec = todayUsageSecondsMap[pkg] ?: 0L
+                    val maxSec = maxOf(systemSec, inMemSec)
+                    todayUsageSecondsMap[pkg] = maxSec
+                    todayUsageSecondsMap[pkg.lowercase()] = maxSec
+                }
+            }
+
+            // 3. Sync TikTok usage across all package variants
+            var maxTikTokSec = 0L
+            for (v in TIKTOK_PACKAGES) {
+                val s = todayUsageSecondsMap[v] ?: 0L
+                if (s > maxTikTokSec) maxTikTokSec = s
+            }
+            if (maxTikTokSec > 0L) {
+                for (v in TIKTOK_PACKAGES) {
+                    todayUsageSecondsMap[v] = maxTikTokSec
+                }
+            }
+
             todayUsageSecondsCache = todayUsageSecondsMap.toMap()
         } catch (_: Exception) {}
     }
