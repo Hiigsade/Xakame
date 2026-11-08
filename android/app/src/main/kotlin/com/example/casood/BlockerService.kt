@@ -23,6 +23,7 @@ class BlockerService : Service() {
     companion object {
         @Volatile var isEnforcementStateActive = false
         @Volatile var isXakameSettingsBlocked = false
+        @Volatile var isXakameUninstallBlocked = false
 
         // Thread-safe cached configuration & live metrics for instant 0ms access
         @Volatile var blockedPackagesSet: Set<String> = emptySet()
@@ -99,6 +100,10 @@ class BlockerService : Service() {
 
         fun isPackageBlockedAndLimitReached(pkg: String, context: Context): Boolean {
             val lowerPkg = pkg.lowercase()
+            // NEVER block Xakame itself
+            if (lowerPkg == context.packageName.lowercase() || lowerPkg == "com.example.casood") {
+                return false
+            }
             val blocked = if (blockedPackagesSet.isNotEmpty()) {
                 blockedPackagesSet
             } else {
@@ -333,7 +338,7 @@ class BlockerService : Service() {
                         }
                     }
 
-                    if (detectedUninstaller) {
+                    if (detectedUninstaller && isXakameUninstallBlocked) {
                         if (MainActivity.canShowOverlay()) {
                             MainActivity.markOverlayShowing()
                             // Collapse uninstaller immediately to home screen before quick-tap
@@ -358,6 +363,33 @@ class BlockerService : Service() {
                 isFastCheckScheduled = true
                 monitoringHandler?.postDelayed(this, 150L)
             }
+        }
+    }
+
+    private val overlayWatchdogRunnable = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            // Periodic Watchdog: check if overlay is marked showing when it shouldn't be
+            if (MainActivity.isOverlayShowing) {
+                // If overlay has been marked showing for > 2500ms, force dismiss
+                if (now - MainActivity.lastOverlayLaunchTime > 2500L) {
+                    MainActivity.dismissOverlay()
+                }
+            }
+            // If current foreground is Xakame itself, force dismiss overlay and clear settings guard
+            val fg = currentForegroundPackage
+            if (fg != null && (fg == packageName || fg == "com.example.casood")) {
+                MainActivity.dismissOverlay()
+                isXakameSettingsBlocked = false
+                isXakameUninstallBlocked = false
+            }
+            // If foreground is neither Settings nor Installer, reset guards
+            if (fg != "com.android.settings" && fg != "com.google.android.settings" &&
+                fg != "com.android.packageinstaller" && fg != "com.google.android.packageinstaller") {
+                isXakameSettingsBlocked = false
+                isXakameUninstallBlocked = false
+            }
+            monitoringHandler?.postDelayed(this, 1000L)
         }
     }
 
@@ -413,6 +445,7 @@ class BlockerService : Service() {
                 monitoringHandler?.post(checkRunnable)
             }
         }
+        monitoringHandler?.post(overlayWatchdogRunnable)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -574,6 +607,7 @@ class BlockerService : Service() {
         try {
             unregisterReceiver(dateChangeReceiver)
         } catch (_: Exception) {}
+        monitoringHandler?.removeCallbacks(overlayWatchdogRunnable)
         monitoringHandler?.removeCallbacksAndMessages(null)
         monitoringThread?.quitSafely()
     }
@@ -822,7 +856,8 @@ class BlockerService : Service() {
                 return pollInterval
             }
 
-            if (isProtectionActive) {
+            // ONLY intercept if Accessibility confirmed it is specifically targeting Xakame
+            if (isProtectionActive && isXakameUninstallBlocked) {
                 if (!isOverlayVisible()) {
                     launchHardLock(
                         blockedPkg = fgPkg,
@@ -856,8 +891,9 @@ class BlockerService : Service() {
             return pollInterval
         }
 
-        val isTargetBlocked = blockedPackages.contains(fgPkg) ||
-                (isTikTokPackage(fgPkg) && blockedPackages.any { isTikTokPackage(it) })
+        val isTargetBlocked = (fgPkg != packageName && fgPkg != "com.example.casood") &&
+                (blockedPackages.contains(fgPkg) ||
+                (isTikTokPackage(fgPkg) && blockedPackages.any { isTikTokPackage(it) }))
 
         // Increment in-memory second counter if currently inside a blocked app
         if (isTargetBlocked) {
@@ -951,7 +987,10 @@ class BlockerService : Service() {
 
     private fun isUninstallerApp(packageName: String, className: String?): Boolean {
         val pkg = packageName.lowercase()
-        if (pkg.contains("packageinstaller") || pkg.contains("uninstall")) {
+        if (pkg == "com.android.packageinstaller" ||
+            pkg == "com.google.android.packageinstaller" ||
+            pkg == "com.samsung.android.packageinstaller" ||
+            pkg.endsWith(".packageinstaller")) {
             return true
         }
         if (!className.isNullOrEmpty()) {

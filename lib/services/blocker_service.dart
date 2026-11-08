@@ -17,16 +17,33 @@ class BlockerService {
       final currentContext = globalNavigatorKey.currentContext;
       if (currentContext == null) return;
 
-      if (call.method == 'showIntercept' || call.method == 'showHardLock') {
-        if (isShowingIntercept) return;
+      if (call.method == 'dismissOverlay') {
+        isShowingIntercept = false;
+        unawaited(setOverlayVisible(false));
+        return;
+      }
 
+      if (call.method == 'showIntercept' || call.method == 'showHardLock') {
         final args = call.arguments as Map?;
         final packageName = (args?['package'] as String?) ?? '';
-        final todayUsageMs = (args?['todayUsageMs'] as num?) ?? 0;
         final isSettingsBlocked =
             (args?['isSettingsBlocked'] as bool?) ?? false;
         final isUninstallBlocked =
             (args?['isUninstallBlocked'] as bool?) ?? false;
+
+        // CRITICAL: Under NO circumstances should Xakame block itself!
+        if (packageName == 'com.example.casood' ||
+            (packageName.isEmpty &&
+                !isSettingsBlocked &&
+                !isUninstallBlocked)) {
+          isShowingIntercept = false;
+          unawaited(setOverlayVisible(false));
+          return;
+        }
+
+        if (isShowingIntercept) return;
+
+        final todayUsageMs = (args?['todayUsageMs'] as num?) ?? 0;
 
         isShowingIntercept = true;
         unawaited(setOverlayVisible(true));

@@ -26,11 +26,12 @@ class MainActivity: FlutterActivity() {
         @Volatile var isOverlayVisible = false
         @Volatile var isOverlayShowing = false
         @Volatile var lastOverlayLaunchTime = 0L
+        @Volatile var isProcessingLockIntent = false
 
         fun canShowOverlay(): Boolean {
             val now = System.currentTimeMillis()
-            // Self-healing: if overlay was marked showing but more than 3 seconds elapsed and MainActivity is not active, reset
-            if (isOverlayShowing && (now - lastOverlayLaunchTime > 3000L) && !isMainActivityResumed) {
+            // Fail-safe: if overlay was marked showing but more than 2 seconds elapsed, auto-reset
+            if (isOverlayShowing && (now - lastOverlayLaunchTime > 2000L)) {
                 dismissOverlay()
             }
             if (isOverlayShowing) return false
@@ -47,13 +48,26 @@ class MainActivity: FlutterActivity() {
         fun dismissOverlay() {
             isOverlayShowing = false
             isOverlayVisible = false
+            isProcessingLockIntent = false
             lastOverlayLaunchTime = 0L
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Fail-safe: if user opens Xakame normally, dismiss any stuck overlay
+        if (!isProcessingLockIntent) {
+            dismissOverlay()
         }
     }
 
     override fun onResume() {
         super.onResume()
         isMainActivityResumed = true
+        // Fail-safe: if user is resuming Xakame normally, ensure overlay flags are reset
+        if (!isProcessingLockIntent) {
+            dismissOverlay()
+        }
     }
 
     override fun onPause() {
@@ -412,7 +426,8 @@ class MainActivity: FlutterActivity() {
         handleIntent(intent)
     }
 
-    private fun handleIntent(intent: Intent) {
+    private fun handleIntent(intent: Intent?) {
+        if (intent == null) return
         val showHardLock = intent.getBooleanExtra("showHardLock", false)
         val showFrictionBreath = intent.getBooleanExtra("showFrictionBreath", false)
         val showIntercept = intent.getBooleanExtra("showIntercept", false)
@@ -421,21 +436,43 @@ class MainActivity: FlutterActivity() {
         val isSettingsBlocked = intent.getBooleanExtra("isSettingsBlocked", false)
         val isUninstallBlocked = intent.getBooleanExtra("isUninstallBlocked", false)
 
+        // CRITICAL: Immediately clear these intent extras so that reopening or resuming MainActivity does not re-trigger!
+        intent.removeExtra("showHardLock")
+        intent.removeExtra("showFrictionBreath")
+        intent.removeExtra("showIntercept")
+        intent.removeExtra("blockedPackage")
+        intent.removeExtra("todayUsageMs")
+        intent.removeExtra("isSettingsBlocked")
+        intent.removeExtra("isUninstallBlocked")
+
+        // EXPLICIT EXEMPTION: Never trigger lock for Xakame itself
+        val lowerPkg = blockedPackage.lowercase()
+        if (lowerPkg == packageName.lowercase() || lowerPkg == "com.example.casood" ||
+            (lowerPkg.isEmpty() && !isSettingsBlocked && !isUninstallBlocked)) {
+            dismissOverlay()
+            return
+        }
+
         if (showHardLock || showFrictionBreath || showIntercept) {
+            isProcessingLockIntent = true
             markOverlayShowing()
 
             val sendAction = Runnable {
-                if (showFrictionBreath) {
-                    methodChannel?.invokeMethod("showFrictionBreath", mapOf(
-                        "package" to blockedPackage
-                    ))
-                } else {
-                    methodChannel?.invokeMethod("showHardLock", mapOf(
-                        "package" to blockedPackage,
-                        "todayUsageMs" to todayUsageMs,
-                        "isSettingsBlocked" to isSettingsBlocked,
-                        "isUninstallBlocked" to isUninstallBlocked
-                    ))
+                try {
+                    if (showFrictionBreath) {
+                        methodChannel?.invokeMethod("showFrictionBreath", mapOf(
+                            "package" to blockedPackage
+                        ))
+                    } else {
+                        methodChannel?.invokeMethod("showHardLock", mapOf(
+                            "package" to blockedPackage,
+                            "todayUsageMs" to todayUsageMs,
+                            "isSettingsBlocked" to isSettingsBlocked,
+                            "isUninstallBlocked" to isUninstallBlocked
+                        ))
+                    }
+                } finally {
+                    isProcessingLockIntent = false
                 }
             }
 
@@ -444,6 +481,9 @@ class MainActivity: FlutterActivity() {
             } else {
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(sendAction, 200)
             }
+        } else {
+            // Normal launch: force dismiss overlay state
+            dismissOverlay()
         }
     }
 

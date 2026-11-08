@@ -7,15 +7,14 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
- * Ultra-Surgical Accessibility Service for 0ms event-driven interception:
- * 1. Condition 0 (Bug 1 Fix): 0ms instant interception for blocked apps whose limit is reached
+ * Ultra-Surgical Accessibility Service:
+ * 1. Condition 0: 0ms instant interception for blocked apps whose limit is reached
  *    or during Focus Mode.
- * 2. Condition 1: Home Screen Long-Press shortcut popup on Xakame.
- * 3. Condition 2 (Bug 2 Fix): Uninstaller confirmation dialogs for Xakame with immediate HOME collapse
+ * 2. Condition 1: Uninstaller confirmation dialogs for XAKAME ONLY with immediate HOME collapse
  *    and atomic debounce lock to prevent flickering.
- * 4. Condition 3: ULTRA-SURGICAL Settings Guard: Intercepts ONLY Xakame's specific App Info / Permission / Overlay
+ * 3. Condition 2: ULTRA-SURGICAL Settings Guard: Intercepts ONLY Xakame's specific App Info / Permission / Overlay
  *    screens (Settings -> Apps -> Xakame, Appear on top for Xakame).
- *    Display, Wi-Fi, Sound, and other apps' settings are 100% freely accessible.
+ *    Display, Wi-Fi, Sound, Kick, and all other apps' settings are 100% freely accessible.
  */
 class XakameAccessibilityService : AccessibilityService() {
 
@@ -48,37 +47,41 @@ class XakameAccessibilityService : AccessibilityService() {
         val rawPkg = event.packageName?.toString() ?: return
         val pkg = rawPkg.lowercase()
 
-        // Ignore events from Xakame itself or System UI status bar
-        if (rawPkg == packageName || pkg == "com.example.casood" || pkg == "com.android.systemui") {
+        // STRICT EXEMPTION: Never intercept Xakame itself, com.example.casood, or System UI
+        if (rawPkg == packageName || pkg == "com.example.casood" || pkg == packageName.lowercase() || pkg == "com.android.systemui") {
+            BlockerService.isXakameSettingsBlocked = false
             return
         }
 
         // ── Condition 0: Blocked Apps 0ms Interception (Bug 1 Fix) ──
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (BlockerService.isPackageBlockedAndLimitReached(rawPkg, applicationContext)) {
-                if (!MainActivity.canShowOverlay()) return
-                MainActivity.markOverlayShowing()
+            if (pkg != packageName.lowercase() && pkg != "com.example.casood") {
+                if (BlockerService.isPackageBlockedAndLimitReached(rawPkg, applicationContext)) {
+                    if (!MainActivity.canShowOverlay()) return
+                    MainActivity.markOverlayShowing()
 
-                // Collapse the blocked app to Home immediately before it can render a single frame
-                performGlobalAction(GLOBAL_ACTION_HOME)
+                    // Collapse the blocked app to Home immediately before it can render a single frame
+                    performGlobalAction(GLOBAL_ACTION_HOME)
 
-                val usageMs = BlockerService.getPackageUsageMs(rawPkg, applicationContext)
-                triggerBlockedAppOverlay(rawPkg, usageMs)
-                return
+                    val usageMs = BlockerService.getPackageUsageMs(rawPkg, applicationContext)
+                    triggerBlockedAppOverlay(rawPkg, usageMs)
+                    return
+                }
             }
         }
 
-        // Only enforce protection for launcher / installer / settings when Active Enforcement State is true
-        if (!BlockerService.isEnforcementActive(applicationContext)) {
-            BlockerService.isXakameSettingsBlocked = false
-            return
-        }
-
-        val isLauncher = isLauncherPackage(pkg)
+        // ── Tamper / Uninstall Protection: ONLY evaluated for System Installer or System Settings ──
         val isInstaller = isInstallerPackage(pkg)
         val isSettings = isSettingsPackage(pkg)
 
-        if (!isLauncher && !isInstaller && !isSettings) {
+        if (!isInstaller && !isSettings) {
+            BlockerService.isXakameSettingsBlocked = false
+            BlockerService.isXakameUninstallBlocked = false
+            return
+        }
+
+        // Only enforce protection for installer / settings when Active Enforcement State is true
+        if (!BlockerService.isEnforcementActive(applicationContext)) {
             BlockerService.isXakameSettingsBlocked = false
             return
         }
@@ -89,33 +92,27 @@ class XakameAccessibilityService : AccessibilityService() {
             collectNodeTexts(rootNode, texts)
             val fullText = texts.joinToString(" ").lowercase()
 
-            // ── Condition 1: Home Screen Long-Press Shortcut Popup ──
-            if (isLauncher) {
-                val hasXakame = fullText.contains("xakame") || fullText.contains("casood")
-                val hasDangerousAction = fullText.contains("uninstall") ||
-                        fullText.contains("app info") ||
-                        fullText.contains("remove") ||
-                        fullText.contains("tirtir") ||
-                        fullText.contains("tirtirid") ||
-                        fullText.contains("kala bax")
+            // STRICT REQUIREMENT: Must explicitly reference Xakame!
+            // If it does NOT reference Xakame, do absolutely nothing (allow it).
+            val hasXakame = fullText.contains("xakame") ||
+                    fullText.contains("casood") ||
+                    fullText.contains("com.example.casood")
 
-                if (hasXakame && hasDangerousAction) {
-                    if (!MainActivity.canShowOverlay()) return
-                    MainActivity.markOverlayShowing()
-
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-                    triggerStrictOverlay(isSettings = false)
-                    return
-                }
+            if (!hasXakame) {
+                BlockerService.isXakameSettingsBlocked = false
+                BlockerService.isXakameUninstallBlocked = false
+                return
             }
 
-            // ── Condition 2: Package Installer Uninstaller Confirmation Dialog (Bug 2 Fix) ──
+            // ── Package Installer Uninstaller Confirmation Dialog for Xakame ONLY ──
             if (isInstaller) {
-                val hasXakame = fullText.contains("xakame") ||
-                        fullText.contains("casood") ||
-                        fullText.contains("com.example.casood")
+                val hasUninstallAction = fullText.contains("uninstall") ||
+                        fullText.contains("tirtir") ||
+                        fullText.contains("delete") ||
+                        fullText.contains("remove")
 
-                if (hasXakame || fullText.contains("uninstall") || fullText.contains("tirtir")) {
+                if (hasUninstallAction) {
+                    BlockerService.isXakameUninstallBlocked = true
                     if (!MainActivity.canShowOverlay()) return
                     MainActivity.markOverlayShowing()
 
@@ -127,14 +124,8 @@ class XakameAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // ── Condition 3: ULTRA-SURGICAL Xakame-Only Settings Guard ──
+            // ── ULTRA-SURGICAL Xakame-Only Settings Guard ──
             if (isSettings) {
-                // Must be specifically for Xakame
-                val hasXakame = fullText.contains("xakame") ||
-                        fullText.contains("casood") ||
-                        fullText.contains("com.example.casood")
-
-                // Must be an App Info page or a Permission / Overlay / Usage Access detail page
                 val isAppDetailsOrPermissionPage = fullText.contains("force stop") ||
                         fullText.contains("xoog ku jooji") ||
                         fullText.contains("appear on top") ||
@@ -154,7 +145,7 @@ class XakameAccessibilityService : AccessibilityService() {
                         fullText.contains("modify system settings") ||
                         fullText.contains("battery")
 
-                if (hasXakame && isAppDetailsOrPermissionPage) {
+                if (isAppDetailsOrPermissionPage) {
                     BlockerService.isXakameSettingsBlocked = true
 
                     if (!MainActivity.canShowOverlay()) return
@@ -175,26 +166,11 @@ class XakameAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun isLauncherPackage(pkg: String): Boolean {
-        return pkg.contains("launcher") ||
-                pkg.contains("home") ||
-                pkg.contains("quickstep") ||
-                pkg == "com.sec.android.app.launcher" ||
-                pkg == "com.google.android.apps.nexuslauncher" ||
-                pkg == "com.miui.home" ||
-                pkg == "com.oppo.launcher" ||
-                pkg == "com.oneplus.launcher" ||
-                pkg == "com.huawei.android.launcher" ||
-                pkg == "com.transsion.hilauncher" ||
-                pkg == "com.transsion.xoslauncher"
-    }
-
     private fun isInstallerPackage(pkg: String): Boolean {
-        return pkg.contains("packageinstaller") ||
-                pkg.contains("uninstall") ||
-                pkg == "com.google.android.packageinstaller" ||
+        return pkg == "com.google.android.packageinstaller" ||
                 pkg == "com.android.packageinstaller" ||
-                pkg == "com.samsung.android.packageinstaller"
+                pkg == "com.samsung.android.packageinstaller" ||
+                pkg.endsWith(".packageinstaller")
     }
 
     private fun isSettingsPackage(pkg: String): Boolean {
