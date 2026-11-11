@@ -11,6 +11,7 @@ import '../utils/screen_time_helper.dart';
 import '../utils/time_utils.dart';
 import '../widgets/shared_widgets.dart';
 import '../widgets/app_icon_image.dart';
+import 'app_selection_screen.dart';
 
 class HomeTab extends StatefulWidget {
   final VoidCallback onNavigateToInsights;
@@ -604,7 +605,12 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
     return GestureDetector(
       onTap: () {
         AppSoundService.playClick();
-        widget.onNavigateToFocus();
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => const AppSelectionScreen(),
+          ),
+        );
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
@@ -634,7 +640,7 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                 shape: BoxShape.circle,
               ),
               child: const Icon(
-                Icons.shield_rounded,
+                Icons.block_rounded,
                 color: XakameTheme.amber,
                 size: 26,
               ),
@@ -645,16 +651,17 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Bilow Xaaladda Xakamaha',
+                    'Iska xakamee app-yada aad wakhtiga badan ku bixiso',
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: 14,
                       fontWeight: FontWeight.bold,
                       color: XakameTheme.textPrimary,
+                      height: 1.3,
                     ),
                   ),
-                  SizedBox(height: 3),
+                  SizedBox(height: 4),
                   Text(
-                    'Xakamee waqtigaaga. Ilaali ballantaada.',
+                    'Xulo app-yada aad xannibayso & xadka maalinlaha ah.',
                     style: TextStyle(
                       fontSize: 12,
                       color: XakameTheme.textSecondary,
