@@ -38,11 +38,6 @@ class ProverbService {
       'meaning': 'Wax walba oo aad qabanayso qorshe u yeel.',
       'category': 'dadaal',
     },
-    {
-      'text': 'Fari qofkay ku godan tahay baa damqata.',
-      'meaning': 'Dhibta qofka haysata isaga ayuun baa dareemi kara.',
-      'category': 'dadaal',
-    },
 
     // ── Aqoon / Knowledge ──
     {
@@ -82,11 +77,6 @@ class ProverbService {
     {
       'text': 'Abaal raaga rag baa leh.',
       'meaning': 'Guushu waxay u baahan tahay samir iyo karti.',
-      'category': 'guul',
-    },
-    {
-      'text': 'Carrab dab yar baa shida, darato wayna wuu demin karaa.',
-      'meaning': 'Saameyn wanaagsan abuur si aad u guulaysato.',
       'category': 'guul',
     },
   ];
