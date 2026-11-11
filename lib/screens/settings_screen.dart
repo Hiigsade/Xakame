@@ -161,7 +161,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 24),
+
+              // ── Mahadcelin (Supporters) ──
+              _sectionHeader('🌟 Mahadcelin'),
+              const SizedBox(height: 12),
+              GlassCard(
+                borderColor: XakameTheme.amber.withValues(alpha: 0.3),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: const [
+                        Icon(
+                          Icons.military_tech_rounded,
+                          color: XakameTheme.amber,
+                          size: 22,
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          'Taageerayaasha Mashruuca',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Waad ku mahadsantihiin caawimaadiina, agtayada waxad ka tihiin geesiyo.',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const Divider(color: Colors.white12, height: 1),
+                    const SizedBox(height: 12),
+                    _supporterRow(
+                      'Salmaan Khadar Maxamed',
+                      Icons.workspace_premium_rounded,
+                    ),
+                    const SizedBox(height: 10),
+                    _supporterRow(
+                      'Cabdicasiis Cabdilaahi Yuusuf',
+                      Icons.shield_rounded,
+                    ),
+                    const SizedBox(height: 10),
+                    _supporterRow(
+                      'Muxsin Axmed',
+                      Icons.star_rounded,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
 
               // ── Advanced (collapsed) ──
               GlassCard(
@@ -312,6 +369,59 @@ class _SettingsScreenState extends State<SettingsScreen> {
         fontWeight: FontWeight.bold,
         color: Colors.white70,
       ),
+    );
+  }
+
+  Widget _supporterRow(String name, IconData icon) {
+    return Row(
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: XakameTheme.amber.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: XakameTheme.amber.withValues(alpha: 0.4),
+            ),
+          ),
+          child: Icon(
+            icon,
+            color: XakameTheme.amber,
+            size: 18,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            name,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: XakameTheme.amber.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: XakameTheme.amber.withValues(alpha: 0.3),
+            ),
+          ),
+          child: const Text(
+            'Geesi 🎖️',
+            style: TextStyle(
+              color: XakameTheme.amber,
+              fontSize: 10.5,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
