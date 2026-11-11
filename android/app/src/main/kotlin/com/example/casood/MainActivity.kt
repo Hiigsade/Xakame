@@ -12,6 +12,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -20,6 +22,25 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity: FlutterActivity() {
     private val CHANNEL = "com.casood.blocker"
     private var methodChannel: MethodChannel? = null
+    private var soundPool: SoundPool? = null
+    private var clickSoundId: Int = 0
+    private var successSoundId: Int = 0
+
+    private fun initSounds() {
+        try {
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val pool = SoundPool.Builder()
+                .setMaxStreams(4)
+                .setAudioAttributes(audioAttributes)
+                .build()
+            soundPool = pool
+            clickSoundId = pool.load(this, R.raw.click, 1)
+            successSoundId = pool.load(this, R.raw.success, 1)
+        } catch (_: Exception) {}
+    }
 
     companion object {
         @Volatile var isMainActivityResumed = false
@@ -98,9 +119,26 @@ class MainActivity: FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        initSounds()
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         methodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
+                "playClickSound" -> {
+                    try {
+                        if (clickSoundId != 0) {
+                            soundPool?.play(clickSoundId, 0.75f, 0.75f, 1, 0, 1.0f)
+                        }
+                    } catch (_: Exception) {}
+                    result.success(null)
+                }
+                "playSuccessSound" -> {
+                    try {
+                        if (successSoundId != 0) {
+                            soundPool?.play(successSoundId, 0.85f, 0.85f, 1, 0, 1.0f)
+                        }
+                    } catch (_: Exception) {}
+                    result.success(null)
+                }
                 "setOverlayVisible" -> {
                     val visible = call.argument<Boolean>("visible") ?: false
                     if (visible) {
@@ -594,5 +632,13 @@ class MainActivity: FlutterActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        try {
+            soundPool?.release()
+            soundPool = null
+        } catch (_: Exception) {}
     }
 }

@@ -344,10 +344,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Lagu sameeyay ❤️ Soomaaliya',
+                      'Waxa sameeyay Sharmarke Gahayr',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.15),
-                        fontSize: 11,
+                        color: Colors.white.withValues(alpha: 0.25),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
