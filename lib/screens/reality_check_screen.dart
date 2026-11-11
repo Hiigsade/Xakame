@@ -68,6 +68,16 @@ class RealityCheckScreen extends StatelessWidget {
                           int currentDays = (currentHours / 24).floor();
                           int cYears = (currentDays / 365).floor();
                           int cMonths = ((currentDays % 365) / 30).floor();
+
+                          int currentQuran = (currentHours / 15).floor();
+                          int currentBooks = ((currentHours * 30) / 250).floor();
+                          int currentFamily = currentHours;
+
+                          String formatNum(int n) => n.toString().replaceAllMapped(
+                                RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+                                (m) => '${m[1]},',
+                              );
+
                           return Column(
                             children: [
                               Text(
@@ -82,38 +92,45 @@ class RealityCheckScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                '${currentHours.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]},')} Saacadood',
+                                '${formatNum(currentHours)} Saacadood',
                                 style: const TextStyle(
                                   fontSize: 18,
                                   color: Colors.white54,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
+                              const SizedBox(height: 20),
+                              const Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  'Waqtigaas waxaad ku qaban kartay:',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white70,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              _opportunityRow(
+                                icon: Icons.auto_stories_rounded,
+                                title: 'Inta jeer eed Quraanka dhamayn kartay',
+                                value: '${formatNum(currentQuran)} jeer',
+                                isPrimary: true,
+                              ),
+                              _opportunityRow(
+                                icon: Icons.menu_book_rounded,
+                                title: 'Buugaagta aad akhrin kartay',
+                                value: '${formatNum(currentBooks)} buug',
+                              ),
+                              _opportunityRow(
+                                icon: Icons.groups_rounded,
+                                title: 'Waqtiga aad qoyskaaga la qaadan kartay',
+                                value: '${formatNum(currentFamily)} saacadood',
+                              ),
                             ],
                           );
                         },
-                      ),
-                      const SizedBox(height: 16),
-                      const Text(
-                        'Waqtigaas waxaad ku qaban kartay:',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white70,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _alternativeRow(
-                        Icons.school_rounded,
-                        'Kala barasho 2 Shahaado Jaamacadeed',
-                      ),
-                      _alternativeRow(
-                        Icons.menu_book_rounded,
-                        'Akhrinta in ka badan 500 oo buug',
-                      ),
-                      _alternativeRow(
-                        Icons.translate_rounded,
-                        'Barashada 3 luqadood oo cusub',
                       ),
                     ],
                   ),
@@ -141,17 +158,60 @@ class RealityCheckScreen extends StatelessWidget {
     );
   }
 
-  Widget _alternativeRow(IconData icon, String text) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+  Widget _opportunityRow({
+    required IconData icon,
+    required String title,
+    required String value,
+    bool isPrimary = false,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: isPrimary
+            ? XakameTheme.amber.withValues(alpha: 0.12)
+            : Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isPrimary
+              ? XakameTheme.amber.withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.1),
+        ),
+      ),
       child: Row(
         children: [
-          Icon(icon, color: Colors.white54, size: 18),
-          const SizedBox(width: 10),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: isPrimary
+                  ? XakameTheme.amber.withValues(alpha: 0.2)
+                  : Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              icon,
+              color: isPrimary ? XakameTheme.amber : Colors.white70,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
-              text,
-              style: const TextStyle(color: Colors.white60, fontSize: 13),
+              title,
+              style: TextStyle(
+                color: isPrimary ? Colors.white : Colors.white70,
+                fontSize: 13,
+                fontWeight: isPrimary ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            value,
+            style: TextStyle(
+              color: isPrimary ? XakameTheme.amber : Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
             ),
           ),
         ],
