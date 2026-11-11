@@ -7,7 +7,6 @@ import '../theme/xakame_theme.dart';
 import '../widgets/shared_widgets.dart';
 import '../widgets/app_icon_image.dart';
 import 'app_selection_screen.dart';
-import 'welcome_screen.dart';
 import 'debug_screen.dart';
 
 /// Screen: Settings – reorganized with battery options in Advanced section.
@@ -162,43 +161,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 32),
-
-              // ── Danger Zone ──
-              _sectionHeader('⚠️ Qeybta Khatarta'),
-              const SizedBox(height: 12),
-              GlassCard(
-                borderColor: XakameTheme.red.withValues(alpha: 0.3),
-                child: Column(
-                  children: [
-                    _dangerButton(
-                      context,
-                      'Dib U Deji App-ka Oo Dhan',
-                      'Tirtir dhammaan xogta oo dib u bilow.',
-                      () async {
-                        final confirmed = await _confirmDialog(
-                          context,
-                          'Dib U Dejinta',
-                          'Ma hubtaa? Xog walba waa la tirtiri doonaa oo waxaad dib ugu laabanaysaa bilowga.',
-                        );
-                        if (confirmed == true) {
-                          await provider.resetAll();
-                          if (context.mounted) {
-                            Navigator.pushAndRemoveUntil(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const WelcomeScreen(),
-                              ),
-                              (route) => false,
-                            );
-                          }
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
 
               // ── Advanced (collapsed) ──
               GlassCard(
@@ -348,72 +311,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         fontSize: 15,
         fontWeight: FontWeight.bold,
         color: Colors.white70,
-      ),
-    );
-  }
-
-  Widget _dangerButton(
-    BuildContext context,
-    String title,
-    String subtitle,
-    VoidCallback onTap,
-  ) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: XakameTheme.red,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(color: Colors.white30, fontSize: 11),
-                ),
-              ],
-            ),
-          ),
-          const Icon(
-            Icons.chevron_right_rounded,
-            color: Colors.white24,
-            size: 20,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<bool?> _confirmDialog(
-    BuildContext context,
-    String title,
-    String body,
-  ) {
-    return showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: XakameTheme.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(title, style: const TextStyle(color: Colors.white)),
-        content: Text(body, style: const TextStyle(color: Colors.white70)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Maya', style: TextStyle(color: Colors.white54)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Haa', style: TextStyle(color: XakameTheme.red)),
-          ),
-        ],
       ),
     );
   }
