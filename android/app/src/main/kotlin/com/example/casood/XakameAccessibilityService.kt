@@ -20,6 +20,7 @@ class XakameAccessibilityService : AccessibilityService() {
 
     companion object {
         @Volatile var isRunning = false
+        @Volatile var lastXakameLauncherTouchTime = 0L
     }
 
     override fun onServiceConnected() {
@@ -70,17 +71,18 @@ class XakameAccessibilityService : AccessibilityService() {
             }
         }
 
-        // ── Tamper / Uninstall Protection: ONLY evaluated for System Installer or System Settings ──
+        // ── Tamper / Uninstall Protection: Evaluated for Installer, Settings, or Launcher Popups ──
         val isInstaller = isInstallerPackage(pkg)
         val isSettings = isSettingsPackage(pkg)
+        val isLauncher = isLauncherPackage(pkg)
 
-        if (!isInstaller && !isSettings) {
+        if (!isInstaller && !isSettings && !isLauncher) {
             BlockerService.isXakameSettingsBlocked = false
             BlockerService.isXakameUninstallBlocked = false
             return
         }
 
-        // Only enforce protection for installer / settings when Active Enforcement State is true
+        // Only enforce protection for installer / settings / launcher when Active Enforcement State is true
         if (!BlockerService.isEnforcementActive(applicationContext)) {
             BlockerService.isXakameSettingsBlocked = false
             return
@@ -92,15 +94,29 @@ class XakameAccessibilityService : AccessibilityService() {
             collectNodeTexts(rootNode, texts)
             val fullText = texts.joinToString(" ").lowercase()
 
-            // STRICT REQUIREMENT: Must explicitly reference Xakame!
-            // If it does NOT reference Xakame, do absolutely nothing (allow it).
-            val hasXakame = fullText.contains("xakame") ||
-                    fullText.contains("casood") ||
-                    fullText.contains("com.example.casood")
+            // ── C6: Launcher Long-Press Detection on Xakame Icon / Shortcut Popup ──
+            if (isLauncher) {
+                val hasXakameInLauncher = fullText.contains("xakame") ||
+                        fullText.contains("casood") ||
+                        fullText.contains("com.example.casood")
 
-            if (!hasXakame) {
-                BlockerService.isXakameSettingsBlocked = false
-                BlockerService.isXakameUninstallBlocked = false
+                val hasUninstallOrInfoInLauncher = fullText.contains("uninstall") ||
+                        fullText.contains("app info") ||
+                        fullText.contains("application info") ||
+                        fullText.contains("remove") ||
+                        fullText.contains("tirtir") ||
+                        fullText.contains("xogta app-ka")
+
+                // If user long-pressed Xakame and the shortcut menu popped up, track timestamp & block
+                if (hasXakameInLauncher && hasUninstallOrInfoInLauncher) {
+                    lastXakameLauncherTouchTime = System.currentTimeMillis()
+                    BlockerService.isXakameUninstallBlocked = true
+                    if (!MainActivity.canShowOverlay()) return
+                    MainActivity.markOverlayShowing()
+
+                    triggerStrictOverlay(isSettings = false)
+                    return
+                }
                 return
             }
 
@@ -111,21 +127,43 @@ class XakameAccessibilityService : AccessibilityService() {
                         fullText.contains("delete") ||
                         fullText.contains("remove")
 
-                if (hasUninstallAction) {
+                val hasExplicitXakame = fullText.contains("xakame") ||
+                        fullText.contains("casood") ||
+                        fullText.contains("com.example.casood")
+
+                // Fix C6: Also block if uninstaller dialog opened within 2500ms of tapping Xakame in launcher,
+                // even if the OEM dialog only displays an icon without the text "Xakame"!
+                val isRecentLauncherTouch = (System.currentTimeMillis() - lastXakameLauncherTouchTime) < 2500L
+
+                // Fix C6: Immediately block uninstaller dialog for Xakame!
+                // We do NOT performGlobalAction(HOME) here because sending Home minimizes the dialog
+                // and hides MainActivity behind the launcher, causing a delay before the lock screen appears.
+                // Instead, launch the HardLock overlay directly over the uninstaller dialog immediately!
+                if (hasUninstallAction && (hasExplicitXakame || isRecentLauncherTouch)) {
                     BlockerService.isXakameUninstallBlocked = true
                     if (!MainActivity.canShowOverlay()) return
                     MainActivity.markOverlayShowing()
 
-                    // Immediately collapse to Home screen to dismiss the uninstaller dialog before it flashes
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-
                     triggerStrictOverlay(isSettings = false)
                     return
                 }
+                return
             }
 
             // ── ULTRA-SURGICAL Xakame-Only Settings Guard ──
             if (isSettings) {
+                // STRICT REQUIREMENT: Must explicitly reference Xakame!
+                // If it does NOT reference Xakame, do absolutely nothing (allow Display, Wi-Fi, other apps freely).
+                val hasXakame = fullText.contains("xakame") ||
+                        fullText.contains("casood") ||
+                        fullText.contains("com.example.casood")
+
+                if (!hasXakame) {
+                    BlockerService.isXakameSettingsBlocked = false
+                    BlockerService.isXakameUninstallBlocked = false
+                    return
+                }
+
                 val isAppDetailsOrPermissionPage = fullText.contains("force stop") ||
                         fullText.contains("xoog ku jooji") ||
                         fullText.contains("appear on top") ||
@@ -151,10 +189,7 @@ class XakameAccessibilityService : AccessibilityService() {
                     if (!MainActivity.canShowOverlay()) return
                     MainActivity.markOverlayShowing()
 
-                    // 1. Instantly collapse to Home Screen
-                    performGlobalAction(GLOBAL_ACTION_HOME)
-
-                    // 2. Show Strict Protection Overlay for Xakame Settings
+                    // Show Strict Protection Overlay for Xakame Settings directly
                     triggerStrictOverlay(isSettings = true)
                     return
                 } else {
@@ -179,7 +214,25 @@ class XakameAccessibilityService : AccessibilityService() {
                 pkg == "com.android.permissioncontroller" ||
                 pkg == "com.google.android.permissioncontroller" ||
                 pkg == "com.miui.permcenter" ||
-                pkg == "com.samsung.android.lool"
+                pkg == "com.samsung.android.lool" ||
+                pkg == "com.transsion.phonemaster" ||
+                pkg == "com.coloros.safecenter" ||
+                pkg == "com.huawei.systemmanager" ||
+                pkg == "com.iqoo.secure"
+    }
+
+    private fun isLauncherPackage(pkg: String): Boolean {
+        return pkg.contains("launcher") ||
+                pkg.contains("home") ||
+                pkg.contains("dlauncher") ||
+                pkg == "com.google.android.apps.nexuslauncher" ||
+                pkg == "com.android.launcher3" ||
+                pkg == "com.sec.android.app.launcher" ||
+                pkg == "com.miui.home" ||
+                pkg == "com.transsion.hilauncher" ||
+                pkg == "com.transsion.XOSLauncher" ||
+                pkg == "com.oppo.launcher" ||
+                pkg == "com.huawei.android.launcher"
     }
 
     private fun collectNodeTexts(node: AccessibilityNodeInfo?, list: MutableList<String>, depth: Int = 0) {

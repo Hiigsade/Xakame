@@ -33,6 +33,7 @@ class BlockerService : Service() {
         @Volatile var dailyBudgetMillisCached: Long = 45 * 60 * 1000L
         @Volatile var isFocusActiveCached: Boolean = false
         @Volatile var focusEndTimeMsCached: Long = 0L
+        @Volatile var isAnyLimitExceededCached: Boolean = false
 
         val TIKTOK_PACKAGES = setOf(
             "com.zhiliaoapp.musically",
@@ -77,17 +78,13 @@ class BlockerService : Service() {
 
         fun isEnforcementActive(context: Context): Boolean {
             if (isEnforcementStateActive) return true
-            val prefs = context.getSharedPreferences("xakame_blocker_prefs", Context.MODE_PRIVATE)
-            val isFocus = prefs.getBoolean("is_focus_active", false)
-            val focusEnd = prefs.getLong("focus_end_time_ms", 0L)
             val now = System.currentTimeMillis()
-            if (isFocus && (focusEnd <= 0L || now < focusEnd)) return true
-            if (prefs.getBoolean("is_any_limit_exceeded", false)) return true
+            val isFocus = isFocusActiveCached && (focusEndTimeMsCached <= 0L || now < focusEndTimeMsCached)
+            if (isFocus) return true
+            if (isAnyLimitExceededCached) return true
 
-            // Fast check across all blocked packages
-            val blocked = blockedPackagesSet.ifEmpty {
-                prefs.getStringSet("blocked_packages", emptySet()) ?: emptySet()
-            }
+            // Fast in-memory check across all blocked packages (0ms, no disk I/O)
+            val blocked = blockedPackagesSet
             for (p in blocked) {
                 val lim = getEffectiveLimitMs(p) / 1000L
                 val used = getEffectiveUsageSec(p)
@@ -104,15 +101,7 @@ class BlockerService : Service() {
             if (lowerPkg == context.packageName.lowercase() || lowerPkg == "com.example.casood") {
                 return false
             }
-            val blocked = if (blockedPackagesSet.isNotEmpty()) {
-                blockedPackagesSet
-            } else {
-                val prefs = context.getSharedPreferences("xakame_blocker_prefs", Context.MODE_PRIVATE)
-                val set = prefs.getStringSet("blocked_packages", emptySet()) ?: emptySet()
-                blockedPackagesSet = set
-                set
-            }
-
+            val blocked = blockedPackagesSet
             val isTargetBlocked = blocked.any { it.equals(lowerPkg, ignoreCase = true) } ||
                     (isTikTokPackage(lowerPkg) && blocked.any { isTikTokPackage(it) })
             if (!isTargetBlocked) return false
@@ -136,66 +125,13 @@ class BlockerService : Service() {
 
             val limitMs = getEffectiveLimitMs(lowerPkg)
             val limitSec = limitMs / 1000L
-            var usedSec = getEffectiveUsageSec(lowerPkg)
+            val usedSec = getEffectiveUsageSec(lowerPkg)
 
             if (limitSec > 0 && usedSec >= limitSec) {
                 return true
             }
 
-            // On-demand live check from UsageStatsManager if cache not yet populated
-            if (limitSec > 0 && usedSec < limitSec) {
-                try {
-                    val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
-                    if (usm != null) {
-                        val cal = Calendar.getInstance().apply {
-                            set(Calendar.HOUR_OF_DAY, 0)
-                            set(Calendar.MINUTE, 0)
-                            set(Calendar.SECOND, 0)
-                            set(Calendar.MILLISECOND, 0)
-                        }
-                        val startToday = cal.timeInMillis
-                        val nowMs = System.currentTimeMillis()
-                        val dailyList = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startToday, nowMs)
-                        var maxMs = 0L
-                        val isTikTok = isTikTokPackage(lowerPkg)
-                        if (dailyList != null) {
-                            for (stat in dailyList) {
-                                val sPkg = stat.packageName ?: continue
-                                if (sPkg.equals(lowerPkg, ignoreCase = true) || (isTikTok && isTikTokPackage(sPkg))) {
-                                    if (stat.totalTimeInForeground > maxMs) {
-                                        maxMs = stat.totalTimeInForeground
-                                    }
-                                }
-                            }
-                        }
-                        val liveSec = maxMs / 1000L
-                        if (liveSec > usedSec) {
-                            usedSec = liveSec
-                            val updated = todayUsageSecondsCache.toMutableMap()
-                            updated[lowerPkg] = liveSec
-                            if (isTikTok) {
-                                for (v in TIKTOK_PACKAGES) {
-                                    updated[v] = liveSec
-                                }
-                            }
-                            todayUsageSecondsCache = updated
-                        }
-                    }
-                } catch (_: Exception) {}
-            }
-
-            if (limitSec > 0 && usedSec >= limitSec) {
-                return true
-            }
-
-            // Fallback check from SharedPreferences if cache not yet populated
-            val prefs = context.getSharedPreferences("xakame_blocker_prefs", Context.MODE_PRIVATE)
-            val prefsFocus = prefs.getBoolean("is_focus_active", false)
-            val prefsFocusEnd = prefs.getLong("focus_end_time_ms", 0L)
-            if (prefsFocus && (prefsFocusEnd <= 0L || now < prefsFocusEnd)) {
-                return true
-            }
-            if (prefs.getBoolean("is_any_limit_exceeded", false)) {
+            if (isAnyLimitExceededCached && limitSec > 0) {
                 return usedSec >= limitSec
             }
 
@@ -207,7 +143,6 @@ class BlockerService : Service() {
         }
     }
 
-    @Volatile private var isFastCheckScheduled = false
     // Dedicated background thread for monitoring loop to eliminate main thread lag & UI stutter
     private var monitoringThread: HandlerThread? = null
     private var monitoringHandler: Handler? = null
@@ -249,6 +184,8 @@ class BlockerService : Service() {
     private val todayUsageSecondsMap = mutableMapOf<String, Long>()
     private var lastFullUsageSyncTime: Long = 0L
     private var lastOverlayLaunchTime: Long = 0L
+    private var lastUsageTickTime: Long = 0L
+    private var lastLimitEnforcedState: Boolean? = null
     private val notified80Set = mutableSetOf<String>()
     private val notified100Set = mutableSetOf<String>()
 
@@ -256,19 +193,17 @@ class BlockerService : Service() {
         loadConfigFromPrefs(key)
     }
 
-    // Dynamic screen receiver to pause polling completely when screen is off (saves 80%+ battery)
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
                     monitoringHandler?.removeCallbacks(checkRunnable)
-                    monitoringHandler?.removeCallbacks(fastCheckRunnable)
-                    isFastCheckScheduled = false
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     isScreenInteractive = true
                     lastEventCheckTime = 0L
+                    lastUsageTickTime = 0L
                     if (blockedPackages.isNotEmpty()) {
                         monitoringHandler?.removeCallbacks(checkRunnable)
                         monitoringHandler?.post(checkRunnable)
@@ -310,69 +245,14 @@ class BlockerService : Service() {
         }
     }
 
-    private val fastCheckRunnable = object : Runnable {
-        override fun run() {
-            isFastCheckScheduled = false
-            if (!isScreenInteractive) return
-            val now = System.currentTimeMillis()
-            val isFocusEnforced = isFocusActive && (focusEndTimeMs <= 0L || now < focusEndTimeMs)
-            val isLimitEnforced = isAnyBlockedAppLimitExceeded()
-            val isProtectionActive = isFocusEnforced || isLimitEnforced
-            isEnforcementStateActive = isProtectionActive
-
-            if (isProtectionActive && now >= allowSettingsUntilTimestamp) {
-                try {
-                    val events = usageStatsManager.queryEvents(now - 1500L, now)
-                    val event = UsageEvents.Event()
-                    var detectedUninstaller = false
-                    var uninstallerPkg = "com.android.packageinstaller"
-                    while (events.hasNextEvent()) {
-                        events.getNextEvent(event)
-                        if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
-                            event.eventType == 1 /* MOVE_TO_FOREGROUND */) {
-                            if (isUninstallerApp(event.packageName, event.className)) {
-                                detectedUninstaller = true
-                                uninstallerPkg = event.packageName
-                                break
-                            }
-                        }
-                    }
-
-                    if (detectedUninstaller && isXakameUninstallBlocked) {
-                        if (MainActivity.canShowOverlay()) {
-                            MainActivity.markOverlayShowing()
-                            // Collapse uninstaller immediately to home screen before quick-tap
-                            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                                addCategory(Intent.CATEGORY_HOME)
-                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                            }
-                            startActivity(homeIntent)
-
-                            launchHardLock(
-                                blockedPkg = uninstallerPkg,
-                                usageMs = 0L,
-                                isSettings = true,
-                                isUninstall = true
-                            )
-                        }
-                    }
-                } catch (_: Exception) {}
-            }
-
-            if (isProtectionActive && isScreenInteractive) {
-                isFastCheckScheduled = true
-                monitoringHandler?.postDelayed(this, 150L)
-            }
-        }
-    }
-
     private val overlayWatchdogRunnable = object : Runnable {
         override fun run() {
             val now = System.currentTimeMillis()
             // Periodic Watchdog: check if overlay is marked showing when it shouldn't be
             if (MainActivity.isOverlayShowing) {
-                // If overlay has been marked showing for > 2500ms, force dismiss
-                if (now - MainActivity.lastOverlayLaunchTime > 2500L) {
+                // Fix C2: Do NOT auto-reset if MainActivity is currently in the foreground / resumed!
+                // Only dismiss if MainActivity is NOT resumed and more than 4000ms have elapsed (stale lock).
+                if (!MainActivity.isMainActivityResumed && (now - MainActivity.lastOverlayLaunchTime > 4000L)) {
                     MainActivity.dismissOverlay()
                 }
             }
@@ -572,7 +452,11 @@ class BlockerService : Service() {
             val isLimitEnforced = isAnyBlockedAppLimitExceeded()
             val isProtectionActive = isFocusEnforced || isLimitEnforced
             isEnforcementStateActive = isProtectionActive
-            prefs.edit().putBoolean("is_any_limit_exceeded", isLimitEnforced).commit()
+            isAnyLimitExceededCached = isLimitEnforced
+            if (lastLimitEnforcedState != isLimitEnforced) {
+                lastLimitEnforcedState = isLimitEnforced
+                prefs.edit().putBoolean("is_any_limit_exceeded", isLimitEnforced).apply()
+            }
 
             // If a blocked package is currently in the foreground and its limit has been reached, lock immediately
             val fg = currentForegroundPackage
@@ -685,6 +569,8 @@ class BlockerService : Service() {
      * Syncs today's authoritative usage from system UsageStatsManager (midnight to now).
      * Called only once every 30 seconds or upon configuration changes, completely
      * eliminating 1-second heavy 24-hour disk queries and mobile lag.
+     * Uses strictly event-based UsageCalculator (the exact source matching Flutter HomeTab & Digital Wellbeing)
+     * without multi-day rolling INTERVAL_DAILY pollution.
      */
     private fun syncTodayUsageFromSystem(now: Long) {
         lastFullUsageSyncTime = now
@@ -696,45 +582,44 @@ class BlockerService : Service() {
         }
         val startOfToday = calendar.timeInMillis
         try {
-            // 1. Android OS pre-aggregated daily stats
-            val dailyList = usageStatsManager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfToday, now)
-            if (dailyList != null) {
-                for (stat in dailyList) {
-                    val p = stat.packageName ?: continue
-                    if (stat.totalTimeInForeground > 0L) {
-                        val sec = stat.totalTimeInForeground / 1000L
-                        val cur = todayUsageSecondsMap[p] ?: 0L
-                        val maxSec = maxOf(cur, sec)
-                        todayUsageSecondsMap[p] = maxSec
-                        todayUsageSecondsMap[p.lowercase()] = maxSec
-                    }
-                }
-            }
-
-            // 2. High-precision event-based usage
+            // 1. High-precision event-based usage (authoritative source of truth, matching Flutter HomeTab)
             val allStats = UsageCalculator.calculateAllUsage(usageStatsManager, startOfToday, now)
+            val newUsageMap = mutableMapOf<String, Long>()
+
             for ((pkg, systemMs) in allStats) {
                 if (pkg.isNotEmpty() && systemMs > 0L) {
                     val systemSec = systemMs / 1000L
-                    val inMemSec = todayUsageSecondsMap[pkg] ?: 0L
-                    val maxSec = maxOf(systemSec, inMemSec)
-                    todayUsageSecondsMap[pkg] = maxSec
-                    todayUsageSecondsMap[pkg.lowercase()] = maxSec
+                    newUsageMap[pkg] = systemSec
+                    newUsageMap[pkg.lowercase()] = systemSec
                 }
             }
 
-            // 3. Sync TikTok usage across all package variants
+            // Preserve live in-memory progress for the currently open app so active session seconds aren't dropped
+            val fg = currentForegroundPackage
+            if (fg != null && fg.isNotEmpty()) {
+                val currentLiveSec = todayUsageSecondsMap[fg] ?: 0L
+                val freshSec = newUsageMap[fg] ?: 0L
+                if (currentLiveSec > freshSec) {
+                    newUsageMap[fg] = currentLiveSec
+                    newUsageMap[fg.lowercase()] = currentLiveSec
+                }
+            }
+
+            // Sync TikTok usage across all package variants using strictly today's calculated usage
             var maxTikTokSec = 0L
             for (v in TIKTOK_PACKAGES) {
-                val s = todayUsageSecondsMap[v] ?: 0L
+                val s = newUsageMap[v] ?: 0L
                 if (s > maxTikTokSec) maxTikTokSec = s
             }
             if (maxTikTokSec > 0L) {
                 for (v in TIKTOK_PACKAGES) {
-                    todayUsageSecondsMap[v] = maxTikTokSec
+                    newUsageMap[v] = maxTikTokSec
                 }
             }
 
+            // Freshly update the canonical today usage map, clearing any stale or yesterday values
+            todayUsageSecondsMap.clear()
+            todayUsageSecondsMap.putAll(newUsageMap)
             todayUsageSecondsCache = todayUsageSecondsMap.toMap()
         } catch (_: Exception) {}
     }
@@ -836,18 +721,19 @@ class BlockerService : Service() {
         val isLimitEnforced = isAnyBlockedAppLimitExceeded()
         val isProtectionActive = isFocusEnforced || isLimitEnforced
         isEnforcementStateActive = isProtectionActive
-        prefs.edit().putBoolean("is_any_limit_exceeded", isLimitEnforced).commit()
+        isAnyLimitExceededCached = isLimitEnforced
+
+        // Fix P1: Never call .commit() on every 150ms tick! Only apply() when state actually changes.
+        if (lastLimitEnforcedState != isLimitEnforced) {
+            lastLimitEnforcedState = isLimitEnforced
+            prefs.edit().putBoolean("is_any_limit_exceeded", isLimitEnforced).apply()
+        }
 
         // Fast 150ms check interval when protection is active for instantaneous enforcement
         val pollInterval = if (isProtectionActive) 150L else 1000L
 
         if (fgPkg == null || isCriticalSystemApp(fgPkg)) {
             return pollInterval
-        }
-
-        if (isProtectionActive && isScreenInteractive && !isFastCheckScheduled) {
-            isFastCheckScheduled = true
-            monitoringHandler?.post(fastCheckRunnable)
         }
 
         // ── Automatic Package Installer / Uninstaller Interception ──
@@ -895,11 +781,30 @@ class BlockerService : Service() {
                 (blockedPackages.contains(fgPkg) ||
                 (isTikTokPackage(fgPkg) && blockedPackages.any { isTikTokPackage(it) }))
 
-        // Increment in-memory second counter if currently inside a blocked app
+        // Fix C1 & P2: Stop adding +1 second on every 150ms tick!
+        // Track real elapsed time and only increment when >= 1000ms of real wall-clock time has passed.
         if (isTargetBlocked) {
-            val currentSec = todayUsageSecondsMap[fgPkg] ?: 0L
-            todayUsageSecondsMap[fgPkg] = currentSec + 1L
-            todayUsageSecondsCache = todayUsageSecondsMap.toMap()
+            if (lastUsageTickTime == 0L) {
+                lastUsageTickTime = now
+            } else {
+                val elapsedMs = now - lastUsageTickTime
+                if (elapsedMs >= 1000L) {
+                    val addSeconds = elapsedMs / 1000L
+                    lastUsageTickTime = now - (elapsedMs % 1000L)
+                    val currentSec = todayUsageSecondsMap[fgPkg] ?: 0L
+                    val newSec = currentSec + addSeconds
+                    todayUsageSecondsMap[fgPkg] = newSec
+                    todayUsageSecondsMap[fgPkg.lowercase()] = newSec
+                    if (isTikTokPackage(fgPkg)) {
+                        for (v in TIKTOK_PACKAGES) {
+                            todayUsageSecondsMap[v] = newSec
+                        }
+                    }
+                    todayUsageSecondsCache = todayUsageSecondsMap.toMap()
+                }
+            }
+        } else {
+            lastUsageTickTime = 0L
         }
 
         // 3. Session tracking for 15-Minute Friction Breath

@@ -26,16 +26,21 @@ class MainActivity: FlutterActivity() {
         @Volatile var isOverlayVisible = false
         @Volatile var isOverlayShowing = false
         @Volatile var lastOverlayLaunchTime = 0L
+        @Volatile var lastOverlayDismissTime = 0L
         @Volatile var isProcessingLockIntent = false
+        @Volatile var isLockIntentActive = false
 
         fun canShowOverlay(): Boolean {
             val now = System.currentTimeMillis()
-            // Fail-safe: if overlay was marked showing but more than 2 seconds elapsed, auto-reset
-            if (isOverlayShowing && (now - lastOverlayLaunchTime > 2000L)) {
+            // Fail-safe: only auto-reset if overlay was marked showing but MainActivity is NOT resumed
+            // and more than 4000ms have elapsed (or it's stale while activity is completely dead).
+            if (isOverlayShowing && !isMainActivityResumed && (now - lastOverlayLaunchTime > 4000L)) {
                 dismissOverlay()
             }
             if (isOverlayShowing) return false
+            // Respect 1-second cooldown after either launch or dismissal to prevent immediate re-trigger
             if (now - lastOverlayLaunchTime < 1000L) return false
+            if (now - lastOverlayDismissTime < 1000L) return false
             return true
         }
 
@@ -49,14 +54,17 @@ class MainActivity: FlutterActivity() {
             isOverlayShowing = false
             isOverlayVisible = false
             isProcessingLockIntent = false
-            lastOverlayLaunchTime = 0L
+            isLockIntentActive = false
+            lastOverlayDismissTime = System.currentTimeMillis()
         }
     }
 
     override fun onStart() {
         super.onStart()
-        // Fail-safe: if user opens Xakame normally, dismiss any stuck overlay
-        if (!isProcessingLockIntent) {
+        val now = System.currentTimeMillis()
+        // Fail-safe: if user opens Xakame normally from launcher, dismiss any stuck overlay
+        // but do NOT dismiss if a lock intent was triggered recently (<1500ms) or is currently processing
+        if (!isProcessingLockIntent && !isLockIntentActive && (now - lastOverlayLaunchTime > 1500L)) {
             dismissOverlay()
         }
     }
@@ -64,8 +72,10 @@ class MainActivity: FlutterActivity() {
     override fun onResume() {
         super.onResume()
         isMainActivityResumed = true
-        // Fail-safe: if user is resuming Xakame normally, ensure overlay flags are reset
-        if (!isProcessingLockIntent) {
+        val now = System.currentTimeMillis()
+        // Fail-safe: if user is resuming Xakame normally, ensure overlay flags are reset,
+        // but NEVER destroy an overlay launched recently or currently processing
+        if (!isProcessingLockIntent && !isLockIntentActive && (now - lastOverlayLaunchTime > 1500L)) {
             dismissOverlay()
         }
     }
@@ -77,8 +87,13 @@ class MainActivity: FlutterActivity() {
 
     override fun onStop() {
         super.onStop()
-        // When activity stops (e.g. user goes to home screen or another app), reset overlay lock
-        dismissOverlay()
+        val now = System.currentTimeMillis()
+        // Fix C3: When AccessibilityService fires GLOBAL_ACTION_HOME right before/during launching
+        // the overlay, onStop() must NOT destroy an overlay that was just launched (< 1500ms ago)
+        // or is currently processing/active!
+        if (!isProcessingLockIntent && !isLockIntentActive && (now - lastOverlayLaunchTime > 1500L)) {
+            dismissOverlay()
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -227,10 +242,51 @@ class MainActivity: FlutterActivity() {
                     } else {
                         startService(bypassIntent)
                     }
-                    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+                    // Try to deep-link directly into installed/downloaded accessibility services
+                    // across common OEMs (Samsung, Xiaomi, Tecno/Infinix, Pixel, etc.)
+                    var opened = false
+                    val targetServiceComponent = ComponentName(this, XakameAccessibilityService::class.java).flattenToString()
+
+                    val intentCandidates = listOf(
+                        // Direct Service Detail on modern Android
+                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            putExtra(":settings:fragment_args_key", targetServiceComponent)
+                            putExtra("extra_fragment_arg_key", targetServiceComponent)
+                        },
+                        // Samsung Installed Services
+                        Intent().apply {
+                            component = ComponentName("com.android.settings", "com.android.settings.accessibility.InstalledServicesActivity")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        },
+                        // Xiaomi/MIUI Downloaded Services
+                        Intent().apply {
+                            component = ComponentName("com.android.settings", "com.android.settings.Settings\$AccessibilityInstalledServiceActivity")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        },
+                        // Standard root accessibility screen
+                        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    )
+
+                    for (candidate in intentCandidates) {
+                        try {
+                            startActivity(candidate)
+                            opened = true
+                            break
+                        } catch (_: Exception) {}
                     }
-                    startActivity(intent)
+
+                    if (!opened) {
+                        try {
+                            val fallback = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(fallback)
+                        } catch (_: Exception) {}
+                    }
                     result.success(null)
                 }
                 "isIgnoringBatteryOptimizations" -> {
@@ -455,6 +511,7 @@ class MainActivity: FlutterActivity() {
 
         if (showHardLock || showFrictionBreath || showIntercept) {
             isProcessingLockIntent = true
+            isLockIntentActive = true
             markOverlayShowing()
 
             val sendAction = Runnable {

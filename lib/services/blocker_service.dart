@@ -471,7 +471,7 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
               _buildPermissionTile(
                 title: '3. Adeegga Gaarka ah (Accessibility Service)',
                 subtitle:
-                    'Si uu isla markiiba u qabto app-ka la xannibay iyo tirtiridda.',
+                    'Guji Installed apps (ama Downloaded apps) -> Xakame -> shid switch-ka.',
                 icon: Icons.accessibility_new_rounded,
                 isGranted: _accessibilityGranted,
                 onTap: () async {
