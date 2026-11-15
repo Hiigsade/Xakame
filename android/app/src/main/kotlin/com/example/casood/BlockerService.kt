@@ -98,7 +98,7 @@ class BlockerService : Service() {
         fun isPackageBlockedAndLimitReached(pkg: String, context: Context): Boolean {
             val lowerPkg = pkg.lowercase()
             // NEVER block Xakame itself
-            if (lowerPkg == context.packageName.lowercase() || lowerPkg == "com.example.casood") {
+            if (lowerPkg == context.packageName.lowercase() || lowerPkg == "com.example.casood" || lowerPkg == "so.xakame.app") {
                 return false
             }
             val blocked = blockedPackagesSet
@@ -258,14 +258,19 @@ class BlockerService : Service() {
             }
             // If current foreground is Xakame itself, force dismiss overlay and clear settings guard
             val fg = currentForegroundPackage
-            if (fg != null && (fg == packageName || fg == "com.example.casood")) {
+            if (fg != null && (fg == packageName || fg == "com.example.casood" || fg == "so.xakame.app")) {
                 MainActivity.dismissOverlay()
                 isXakameSettingsBlocked = false
                 isXakameUninstallBlocked = false
             }
             // If foreground is neither Settings nor Installer, reset guards
-            if (fg != "com.android.settings" && fg != "com.google.android.settings" &&
-                fg != "com.android.packageinstaller" && fg != "com.google.android.packageinstaller") {
+            val isFgSettingsOrInstaller = fg != null && (
+                fg.contains("settings") ||
+                fg.contains("accessibility") ||
+                fg.contains("permissioncontroller") ||
+                fg.contains("packageinstaller")
+            )
+            if (!isFgSettingsOrInstaller) {
                 isXakameSettingsBlocked = false
                 isXakameUninstallBlocked = false
             }
@@ -777,7 +782,7 @@ class BlockerService : Service() {
             return pollInterval
         }
 
-        val isTargetBlocked = (fgPkg != packageName && fgPkg != "com.example.casood") &&
+        val isTargetBlocked = (fgPkg != packageName && fgPkg != "com.example.casood" && fgPkg != "so.xakame.app") &&
                 (blockedPackages.contains(fgPkg) ||
                 (isTikTokPackage(fgPkg) && blockedPackages.any { isTikTokPackage(it) }))
 
@@ -944,7 +949,7 @@ class BlockerService : Service() {
         return pkg.contains("dialer") || pkg.contains("telecom") || pkg.contains("telephony") ||
                pkg.contains("phone") || pkg.contains("emergency") || pkg.contains("sos") ||
                pkg.contains("safetyhub") || pkg == "com.android.systemui" ||
-               pkg == "com.google.android.gms" || pkg == "com.example.casood"
+               pkg == "com.google.android.gms" || pkg == "com.example.casood" || pkg == "so.xakame.app"
     }
 
     private fun getCleanAppLabel(packageName: String): String {

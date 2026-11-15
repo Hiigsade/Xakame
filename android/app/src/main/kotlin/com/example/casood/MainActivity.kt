@@ -350,16 +350,9 @@ class MainActivity: FlutterActivity() {
                         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
                         if (!pm.isIgnoringBatteryOptimizations(packageName)) {
                             try {
-                                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                    data = Uri.parse("package:$packageName")
-                                }
+                                val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                                 startActivity(intent)
-                            } catch (e: Exception) {
-                                try {
-                                    val fallbackIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                    startActivity(fallbackIntent)
-                                } catch (e2: Exception) {}
-                            }
+                            } catch (e: Exception) {}
                         }
                     }
                     result.success(null)
@@ -541,7 +534,7 @@ class MainActivity: FlutterActivity() {
 
         // EXPLICIT EXEMPTION: Never trigger lock for Xakame itself
         val lowerPkg = blockedPackage.lowercase()
-        if (lowerPkg == packageName.lowercase() || lowerPkg == "com.example.casood" ||
+        if (lowerPkg == packageName.lowercase() || lowerPkg == "com.example.casood" || lowerPkg == "so.xakame.app" ||
             (lowerPkg.isEmpty() && !isSettingsBlocked && !isUninstallBlocked)) {
             dismissOverlay()
             return

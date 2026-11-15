@@ -48,3 +48,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Keystore and signing keys
+*.jks
+*.keystore
+**/android/key.properties
+android/key.properties

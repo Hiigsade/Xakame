@@ -909,7 +909,9 @@ void main() {
           type.contains('force stop') ||
           type.contains('appear on top') ||
           type.contains('draw overlay') ||
-          type.contains('usage access');
+          type.contains('usage access') ||
+          type.contains('accessibility') ||
+          type.contains('downloaded apps');
     }
 
     setUp(() async {

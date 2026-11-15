@@ -49,14 +49,14 @@ class XakameAccessibilityService : AccessibilityService() {
         val pkg = rawPkg.lowercase()
 
         // STRICT EXEMPTION: Never intercept Xakame itself, com.example.casood, or System UI
-        if (rawPkg == packageName || pkg == "com.example.casood" || pkg == packageName.lowercase() || pkg == "com.android.systemui") {
+        if (rawPkg == packageName || pkg == "com.example.casood" || pkg == "so.xakame.app" || pkg == packageName.lowercase() || pkg == "com.android.systemui") {
             BlockerService.isXakameSettingsBlocked = false
             return
         }
 
         // ── Condition 0: Blocked Apps 0ms Interception (Bug 1 Fix) ──
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (pkg != packageName.lowercase() && pkg != "com.example.casood") {
+            if (pkg != packageName.lowercase() && pkg != "com.example.casood" && pkg != "so.xakame.app") {
                 if (BlockerService.isPackageBlockedAndLimitReached(rawPkg, applicationContext)) {
                     if (!MainActivity.canShowOverlay()) return
                     MainActivity.markOverlayShowing()
@@ -98,7 +98,8 @@ class XakameAccessibilityService : AccessibilityService() {
             if (isLauncher) {
                 val hasXakameInLauncher = fullText.contains("xakame") ||
                         fullText.contains("casood") ||
-                        fullText.contains("com.example.casood")
+                        fullText.contains("com.example.casood") ||
+                        fullText.contains("so.xakame.app")
 
                 val hasUninstallOrInfoInLauncher = fullText.contains("uninstall") ||
                         fullText.contains("app info") ||
@@ -129,7 +130,8 @@ class XakameAccessibilityService : AccessibilityService() {
 
                 val hasExplicitXakame = fullText.contains("xakame") ||
                         fullText.contains("casood") ||
-                        fullText.contains("com.example.casood")
+                        fullText.contains("com.example.casood") ||
+                        fullText.contains("so.xakame.app")
 
                 // Fix C6: Also block if uninstaller dialog opened within 2500ms of tapping Xakame in launcher,
                 // even if the OEM dialog only displays an icon without the text "Xakame"!
@@ -156,7 +158,8 @@ class XakameAccessibilityService : AccessibilityService() {
                 // If it does NOT reference Xakame, do absolutely nothing (allow Display, Wi-Fi, other apps freely).
                 val hasXakame = fullText.contains("xakame") ||
                         fullText.contains("casood") ||
-                        fullText.contains("com.example.casood")
+                        fullText.contains("com.example.casood") ||
+                        fullText.contains("so.xakame.app")
 
                 if (!hasXakame) {
                     BlockerService.isXakameSettingsBlocked = false
@@ -181,7 +184,26 @@ class XakameAccessibilityService : AccessibilityService() {
                         fullText.contains("ogolaansho") ||
                         fullText.contains("special app access") ||
                         fullText.contains("modify system settings") ||
-                        fullText.contains("battery")
+                        fullText.contains("battery") ||
+                        fullText.contains("accessibility") ||
+                        fullText.contains("fududeynta") ||
+                        fullText.contains("fududaynta") ||
+                        fullText.contains("downloaded apps") ||
+                        fullText.contains("downloaded services") ||
+                        fullText.contains("installed apps") ||
+                        fullText.contains("installed services") ||
+                        fullText.contains("adeegyada la soo dejiyay") ||
+                        fullText.contains("use xakame") ||
+                        fullText.contains("use service") ||
+                        fullText.contains("isticmaal xakame") ||
+                        fullText.contains("stop xakame") ||
+                        fullText.contains("turn off xakame") ||
+                        fullText.contains("turn off") ||
+                        fullText.contains("deactivate") ||
+                        fullText.contains("jooji") ||
+                        fullText.contains("dami") ||
+                        fullText.contains("adeeggan wuxuu xakame ka caawiyaa") ||
+                        fullText.contains("xadkaaga iyo ballantaada")
 
                 if (isAppDetailsOrPermissionPage) {
                     BlockerService.isXakameSettingsBlocked = true
@@ -215,10 +237,14 @@ class XakameAccessibilityService : AccessibilityService() {
                 pkg == "com.google.android.permissioncontroller" ||
                 pkg == "com.miui.permcenter" ||
                 pkg == "com.samsung.android.lool" ||
+                pkg == "com.samsung.android.settings" ||
+                pkg == "com.samsung.accessibility" ||
                 pkg == "com.transsion.phonemaster" ||
                 pkg == "com.coloros.safecenter" ||
                 pkg == "com.huawei.systemmanager" ||
-                pkg == "com.iqoo.secure"
+                pkg == "com.iqoo.secure" ||
+                pkg.contains("settings") ||
+                pkg.contains("accessibility")
     }
 
     private fun isLauncherPackage(pkg: String): Boolean {

@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Xakame</string>
+    <string name="accessibility_service_description">Adeeggan wuxuu Xakame ka caawiyaa inuu ogaado marka la furo app-yada xanniban ama settings-ka si loo ilaaliyo xadkaaga iyo ballantaada inta lagu jiro xaaladda foojignaanta. Xakame ma duubo, mana kaydiyo xogtaada gaarka ah.</string>
 </resources>
