@@ -32,7 +32,7 @@ class NotificationService {
     tz.initializeTimeZones();
 
     const androidSettings = AndroidInitializationSettings(
-      '@mipmap/ic_launcher',
+      '@drawable/ic_stat_xakame',
     );
     const iosSettings = DarwinInitializationSettings(
       requestAlertPermission: true,
@@ -59,7 +59,7 @@ class NotificationService {
           'App limit warnings, milestones, and daily motivation',
       importance: Importance.high,
       priority: Priority.high,
-      icon: '@mipmap/ic_launcher',
+      icon: '@drawable/ic_stat_xakame',
     ),
     iOS: DarwinNotificationDetails(),
   );
@@ -71,7 +71,7 @@ class NotificationService {
       channelDescription: 'Focus session notifications',
       importance: Importance.high,
       priority: Priority.high,
-      icon: '@mipmap/ic_launcher',
+      icon: '@drawable/ic_stat_xakame',
     ),
     iOS: DarwinNotificationDetails(),
   );

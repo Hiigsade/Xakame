@@ -318,7 +318,7 @@ class BlockerService : Service() {
         val notification = NotificationCompat.Builder(this, "blocker_channel")
             .setContentTitle("Xakame Focus Active")
             .setContentText("Ilaalinta waqtigaaga iyo foojignaantaada.")
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_xakame)
             .build()
 
         startForeground(1, notification)
@@ -1005,7 +1005,7 @@ class BlockerService : Service() {
             val notification = NotificationCompat.Builder(this, "xakame_alerts")
                 .setContentTitle(title)
                 .setContentText(message)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_xakame)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
