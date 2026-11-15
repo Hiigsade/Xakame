@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../providers/app_provider.dart';
 import '../services/blocker_service.dart';
@@ -33,7 +35,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await provider.applyPendingAppChangesIfDue();
       BlockerService.initialize();
       BlockerService.startMonitoring(provider);
-      _verifyPermissions();
+      await _verifyPermissions();
+      if (mounted) {
+        _checkNotificationPermissionPrompt();
+      }
     });
   }
 
@@ -58,6 +63,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!hasPerms) {
         BlockerService.checkAndRequestPermissions(context);
       }
+    }
+  }
+
+  Future<void> _checkNotificationPermissionPrompt() async {
+    try {
+      final status = await Permission.notification.status;
+      if (status.isGranted) return;
+
+      final prefs = await SharedPreferences.getInstance();
+      final hasPrompted =
+          prefs.getBool('has_prompted_notification_permission') ?? false;
+      if (hasPrompted) return;
+
+      // Small delay so the user sees the Home screen first
+      await Future.delayed(const Duration(milliseconds: 700));
+      if (!mounted) return;
+
+      await prefs.setBool('has_prompted_notification_permission', true);
+
+      if (!mounted) return;
+      await showDialog(
+        context: context,
+        barrierDismissible: true,
+        builder: (ctx) => const _NotificationPermissionDialog(),
+      );
+    } catch (e) {
+      debugPrint('[HomeScreen] Notification permission check error: $e');
     }
   }
 
@@ -172,6 +204,130 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               icon: Icon(Icons.settings_rounded),
               activeIcon: Icon(Icons.settings_rounded, size: 26),
               label: 'Setting',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NotificationPermissionDialog extends StatelessWidget {
+  const _NotificationPermissionDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: XakameTheme.card,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: XakameTheme.amber.withValues(alpha: 0.35),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.5),
+              blurRadius: 24,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: XakameTheme.amber.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: XakameTheme.amber.withValues(alpha: 0.3),
+                ),
+              ),
+              child: const Icon(
+                Icons.notifications_active_rounded,
+                color: XakameTheme.amber,
+                size: 32,
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'Oggolow Wargelinta 🔔',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Si Xakame kuugu soo diro digniinaha marka xadkaagu buuxsamo, dhiirrigelinta maalinlaha ah, iyo xaaladda foojignaanta, fadlan oggolow wargelinta.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white70,
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: () {
+                      AppSoundService.playClick();
+                      Navigator.pop(context);
+                    },
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'Hadda Maya',
+                      style: TextStyle(
+                        color: Colors.white54,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      AppSoundService.playSelection();
+                      Navigator.pop(context);
+                      await Permission.notification.request();
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: XakameTheme.amber,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'Oggolow',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
