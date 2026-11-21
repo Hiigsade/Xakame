@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -32,7 +33,7 @@ class NotificationService {
     tz.initializeTimeZones();
 
     const androidSettings = AndroidInitializationSettings(
-      '@drawable/ic_stat_xakame',
+      'ic_stat_xakame',
     );
     const iosSettings = DarwinInitializationSettings(
       requestAlertPermission: true,
@@ -59,7 +60,9 @@ class NotificationService {
           'App limit warnings, milestones, and daily motivation',
       importance: Importance.high,
       priority: Priority.high,
-      icon: '@drawable/ic_stat_xakame',
+      icon: 'ic_stat_xakame',
+      largeIcon: DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
+      color: Color(0xFFF5B700),
     ),
     iOS: DarwinNotificationDetails(),
   );
@@ -71,7 +74,9 @@ class NotificationService {
       channelDescription: 'Focus session notifications',
       importance: Importance.high,
       priority: Priority.high,
-      icon: '@drawable/ic_stat_xakame',
+      icon: 'ic_stat_xakame',
+      largeIcon: DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
+      color: Color(0xFFF5B700),
     ),
     iOS: DarwinNotificationDetails(),
   );

@@ -315,10 +315,18 @@ class BlockerService : Service() {
         registerReceiver(dateChangeReceiver, dateFilter)
 
         createNotificationChannel()
-        val notification = NotificationCompat.Builder(this, "blocker_channel")
+        val largeIconBitmap = try {
+            android.graphics.BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+        } catch (_: Exception) { null }
+
+        val notification = NotificationCompat.Builder(this, "blocker_channel_v2")
             .setContentTitle("Xakame Focus Active")
             .setContentText("Ilaalinta waqtigaaga iyo foojignaantaada.")
             .setSmallIcon(R.drawable.ic_stat_xakame)
+            .apply {
+                if (largeIconBitmap != null) setLargeIcon(largeIconBitmap)
+            }
+            .setColor(0xFFF5B700.toInt())
             .build()
 
         startForeground(1, notification)
@@ -1002,10 +1010,18 @@ class BlockerService : Service() {
                 }
             )
 
+            val largeIconBitmap = try {
+                android.graphics.BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+            } catch (_: Exception) { null }
+
             val notification = NotificationCompat.Builder(this, "xakame_alerts")
                 .setContentTitle(title)
                 .setContentText(message)
                 .setSmallIcon(R.drawable.ic_stat_xakame)
+                .apply {
+                    if (largeIconBitmap != null) setLargeIcon(largeIconBitmap)
+                }
+                .setColor(0xFFF5B700.toInt())
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -1018,11 +1034,20 @@ class BlockerService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            try {
+                manager.deleteNotificationChannel("blocker_channel")
+            } catch (_: Exception) {}
+
             val serviceChannel = NotificationChannel(
-                "blocker_channel",
+                "blocker_channel_v2",
                 "Focus Blocker",
-                NotificationManager.IMPORTANCE_LOW
-            )
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Xakame background protection service"
+                setSound(null, null)
+                enableVibration(false)
+            }
             val alertsChannel = NotificationChannel(
                 "xakame_alerts",
                 "Xakame Alerts & Reminders",
@@ -1031,7 +1056,6 @@ class BlockerService : Service() {
                 description = "Xakame app limit and motivation notifications"
                 enableVibration(true)
             }
-            val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(serviceChannel)
             manager.createNotificationChannel(alertsChannel)
         }

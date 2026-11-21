@@ -165,6 +165,7 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
   ) {
     final currentLimit = provider.getLimitForApp(app.packageName);
     final presets = [15, 30, 45, 60, 90, 120];
+    int selectedLimit = currentLimit;
 
     showModalBottomSheet(
       context: context,
@@ -173,77 +174,138 @@ class _AppSelectionScreenState extends State<AppSelectionScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Xadka: ${app.name}',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Dooro waqtiga loo oggol yahay maalintii:',
-                  style: TextStyle(color: Colors.grey[400], fontSize: 14),
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: presets.map((mins) {
-                    final isSelected = mins == currentLimit;
-                    return ChoiceChip(
-                      label: Text('$mins daq'),
-                      selected: isSelected,
-                      selectedColor: XakameTheme.amber,
-                      labelStyle: TextStyle(
-                        color: isSelected ? Colors.black : Colors.white,
-                        fontWeight: isSelected
-                            ? FontWeight.bold
-                            : FontWeight.normal,
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Xadka: ${app.name}',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
                       ),
-                      backgroundColor: Colors.grey[800],
-                      onSelected: (_) async {
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Dooro waqtiga loo oggol yahay maalintii:',
+                      style: TextStyle(color: Colors.grey[400], fontSize: 14),
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: presets.map((mins) {
+                        final isSelected = mins == selectedLimit;
+                        return ChoiceChip(
+                          label: Text('$mins daq'),
+                          selected: isSelected,
+                          selectedColor: XakameTheme.amber,
+                          labelStyle: TextStyle(
+                            color: isSelected ? Colors.black : Colors.white,
+                            fontWeight: isSelected
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                          backgroundColor: Colors.grey[800],
+                          onSelected: (_) {
+                            AppSoundService.playClick();
+                            setSheetState(() {
+                              selectedLimit = mins;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: XakameTheme.amber,
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () {
                         Navigator.pop(ctx);
-                        if (mins == currentLimit) return;
-                        final isInitialOnboarding =
-                            widget.goal != null ||
-                            !provider.storage.onboardingComplete;
-                        if (isInitialOnboarding || mins < currentLimit) {
-                          AppSoundService.playSelection();
-                          await provider.setAppLimit(app.packageName, mins);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Xadka  waxaa laga dhigay  daqiiqo.',
-                                ),
-                                backgroundColor: XakameTheme.amber,
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
-                          }
-                        } else {
-                          _handleLimitIncrease(context, provider, app, mins);
-                        }
+                        _applySelectedLimit(context, provider, app, selectedLimit);
                       },
-                    );
-                  }).toList(),
+                      child: const Text(
+                        'Keydi',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                 ),
-                const SizedBox(height: 16),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
+  }
+
+  void _applySelectedLimit(
+    BuildContext context,
+    AppProvider provider,
+    AppInfo app,
+    int selectedLimit,
+  ) async {
+    final appLimits = provider.storage.getAppLimits();
+    bool hasExplicitLimit = appLimits.containsKey(app.packageName);
+    if (!hasExplicitLimit && BlockerService.isTikTokPackage(app.packageName)) {
+      hasExplicitLimit = BlockerService.tikTokVariants
+          .any((v) => appLimits.containsKey(v));
+    }
+    final currentLimit = provider.getLimitForApp(app.packageName);
+
+    if (selectedLimit == currentLimit && hasExplicitLimit) return;
+
+    if (provider.isFocusActive) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ma beddeli kartid xadka inta Xaaladda Foojignaantu shaqaynayso.',
+          ),
+          backgroundColor: XakameTheme.red,
+        ),
+      );
+      return;
+    }
+
+    final isInitialOnboarding =
+        widget.goal != null || !provider.storage.onboardingComplete;
+    final isFirstTimeSetting = !hasExplicitLimit;
+    final isReduction = selectedLimit < currentLimit;
+
+    if (isInitialOnboarding || isFirstTimeSetting || isReduction) {
+      AppSoundService.playSelection();
+      await provider.cancelPendingChange(app.packageName);
+      await provider.setAppLimit(app.packageName, selectedLimit);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Xadka ${app.name} waxaa laga dhigay $selectedLimit daqiiqo.',
+            ),
+            backgroundColor: XakameTheme.amber,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } else {
+      _handleLimitIncrease(context, provider, app, selectedLimit);
+    }
   }
 
   void _handleLimitIncrease(
