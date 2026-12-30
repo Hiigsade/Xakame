@@ -475,8 +475,13 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
                 icon: Icons.accessibility_new_rounded,
                 isGranted: _accessibilityGranted,
                 onTap: () async {
-                  await BlockerService.openAccessibilitySettings();
-                  _checkStatus();
+                  final accepted = await _showAccessibilityDisclosureDialog(
+                    context,
+                  );
+                  if (accepted == true) {
+                    await BlockerService.openAccessibilitySettings();
+                    _checkStatus();
+                  }
                 },
               ),
               const SizedBox(height: 12),
@@ -621,6 +626,151 @@ class _PermissionGuideSheetState extends State<_PermissionGuideSheet>
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<bool?> _showAccessibilityDisclosureDialog(BuildContext context) {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) {
+            Navigator.of(ctx).pop(false);
+          }
+        },
+        child: AlertDialog(
+          backgroundColor: const Color(0xFF1E1E24),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(
+              color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
+            ),
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+          contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+          title: Row(
+            children: const [
+              Icon(
+                Icons.accessibility_new_rounded,
+                color: Color(0xFFF59E0B),
+                size: 26,
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Accessibility Service Disclosure',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Xakame uses the Android AccessibilityService API to detect when you open an app that has reached its daily time limit or is blocked during Focus Mode, so it can display the blocking screen.',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12.5,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Xakame does NOT collect, read, store, or share any personal or sensitive data, messages, passwords, or keystrokes. All checks run 100% locally on your device.',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white12),
+                  ),
+                  child: const Text(
+                    'Af-Soomaali:\nXakame wuxuu isticmaalaa Accessibility Service si uu u ogaado marka la furo barnaamij xadkiisu dhammaaday ama ku jira Focus Mode, si uu shaashadda xannibaadda u keeno. Xakame MA qaado, MA akhriyo, MANA kaydiyo xogtaada gaarka ah ama fariimahaaga. Wax kasta waxay ku shaqeeyaan gudaha taleefankaaga.',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11.5,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Tap "Accept" to open Android Accessibility Settings, or "Decline" to cancel.',
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: 11.5,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(ctx).pop(false),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white70,
+                      side: const BorderSide(color: Colors.white24),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'Decline / Diid',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(ctx).pop(true),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFF59E0B),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'Accept / Oggolow',
+                      style: TextStyle(
+                        color: Colors.black,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

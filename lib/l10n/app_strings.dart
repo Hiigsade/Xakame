@@ -88,7 +88,7 @@ class AppStrings {
   static const resetConfirmTitle = 'Dib U Dejinta';
   static const resetConfirmBody =
       'Ma hubtaa? Xog walba waa la tirtiri doonaa oo waxaad dib ugu laabanaysaa bilowga.';
-  static const versionText = 'Xakame v1.0.0';
+  static const versionText = 'Xakame v1.0.1';
   static const madeWithLove = 'Lagu sameeyay ❤️ Soomaaliya';
 
   // ── Debug Screen ──

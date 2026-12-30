@@ -5,79 +5,26 @@ class ProverbService {
   static final _random = Random();
 
   static const List<Map<String, String>> _proverbs = [
-    // ── Waqti / Time ──
     {
-      'text': 'Waqti tegay tiigsi ma leh.',
-      'meaning': 'Waxaad maanta samayn karto bari haka dhigin.',
-      'category': 'waqti',
-    },
-    {
-      'text': 'Rag iyo waqti baa wada ordaya.',
-      'meaning': 'Waqtigu waa qaali ee si wanaagsan uga faa\'iidayso.',
-      'category': 'waqti',
-    },
-    {
-      'text': 'Waxad tahay qof muhiim ah.',
-      'meaning': 'Waqtigaagu waa qaali, naftaadana horumari.',
-      'category': 'waqti',
-    },
-
-    // ── Dadaal / Effort ──
-    {
-      'text': 'Qofkii seexdaa siciisu dibi dhalay.',
-      'meaning': 'Dadaal la\'aani waxba kama keento.',
+      'text': 'Dadku qorshaha ayay sameyan Alle na goanka ayu leeyahay.',
+      'meaning': 'hadii ad dadasho rabi meel cidla kuma dhigayo.',
       'category': 'dadaal',
     },
     {
-      'text': 'Gacmo wadajir bay wax ku gooyaan.',
-      'meaning': 'Wada shaqaynta iyo isku duubnidu waa awood.',
-      'category': 'dadaal',
+      'text': 'Diinku waa wad aqli wayo gurigiisa dhabarka ayu ku wataa.',
+      'meaning': 'adiguna ka tusalo qado oo qorshe nolshada manta.',
+      'category': 'waqti',
     },
     {
-      'text': 'Intaadan falin ka fiirso.',
-      'meaning': 'Wax walba oo aad qabanayso qorshe u yeel.',
-      'category': 'dadaal',
-    },
-
-    // ── Aqoon / Knowledge ──
-    {
-      'text': 'Aqoon la\'aani waa iftiin la\'aan.',
-      'meaning': 'Aqoontu waa nuurka nolosha.',
-      'category': 'aqoon',
+      'text': 'Qorshuhu uu fog yahay geeriduna way dhaw dahay.',
+      'meaning': 'Mar walba is ku diyari geerida iyo la kulanka Alle.',
+      'category': 'waqti',
     },
     {
-      'text': 'Barasho horteed hay nicin.',
-      'meaning': 'Intaadan tillaabo qaadin xaqiiqada raadi.',
-      'category': 'aqoon',
-    },
-    {
-      'text': 'Aqooni waa awood.',
-      'meaning': 'Qofka wax yaqaanaa dadka waa ka horreeyaa.',
-      'category': 'aqoon',
-    },
-
-    // ── Isku Kalsoonaan / Self-Discipline ──
-    {
-      'text': 'Ninkii naftiisa yaqaan, cidla laguma helo.',
-      'meaning': 'Is-kalsoonidu waa furaha dhiiranaanta.',
+      'text': 'Dhaguhu waa in anay madax dhaafin.',
+      'meaning':
+          'xakamaha naftuna haduu dhafo xadkii Alle uu dhigay waxu so dooriyaba waa danbi cadaabeed.',
       'category': 'isku_kalsoonaan',
-    },
-    {
-      'text': 'Samir iyo iimaan waa furaha nolosha.',
-      'meaning': 'Dulqaadka iyo iimaanku waa lagu guuleystaa.',
-      'category': 'isku_kalsoonaan',
-    },
-    {
-      'text': 'Hadal badan haan ma buuxiyo.',
-      'meaning': 'Ficilka ayaa ka wanaagsan hadalka badan.',
-      'category': 'isku_kalsoonaan',
-    },
-
-    // ── Guul / Success ──
-    {
-      'text': 'Abaal raaga rag baa leh.',
-      'meaning': 'Guushu waxay u baahan tahay samir iyo karti.',
-      'category': 'guul',
     },
   ];
 

@@ -337,7 +337,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           vertical: 4,
                         ),
                         child: Text(
-                          'Xakame v1.0.0',
+                          'Xakame v1.0.1',
                           style: TextStyle(color: Colors.white24, fontSize: 12),
                         ),
                       ),

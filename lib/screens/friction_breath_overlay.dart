@@ -71,11 +71,10 @@ class _FrictionBreathOverlayState extends State<FrictionBreathOverlay>
   }
 
   String _getBreathPrompt() {
-    if (_secondsLeft > 11) return 'Neefso si qoto dheer... 🌬️';
-    if (_secondsLeft > 7) return 'Cesho neefta... 🧘';
-    if (_secondsLeft > 3) return 'Si tartiib ah u sii daa... 🍃';
-    if (_secondsLeft > 0) return 'Degso, xusuuso hadafkaaga... ✨';
-    return 'Miyaad u baahan tahay inaad sii wadato, mise waa kugu filan tahay?';
+    if (_secondsLeft > 9) return 'Neef fiican qaado';
+    if (_secondsLeft > 4) return 'Si tartiib ah u sii daa... 🍃';
+    if (_secondsLeft > 0) return 'xusuuso hadafkaaga... ✨';
+    return 'Miyaad u baahan tahay inaad sii wadato!?';
   }
 
   @override
@@ -105,7 +104,7 @@ class _FrictionBreathOverlayState extends State<FrictionBreathOverlay>
 
                 // Title
                 const Text(
-                  'Nafis & Baraarug',
+                  'BARAARUG',
                   style: TextStyle(
                     fontSize: 26,
                     fontWeight: FontWeight.w900,
@@ -116,7 +115,7 @@ class _FrictionBreathOverlayState extends State<FrictionBreathOverlay>
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  '10 daqiiqo oo xidhiidh ah ayaad ku jirtay app-kan. Hakad gal oo maskaxdaada nasi.',
+                  '10 daqiiqo oo xidhiidh ah ayaad ku jirtay app-kan.',
                   style: TextStyle(
                     fontSize: 13,
                     color: Colors.white60,
@@ -253,7 +252,7 @@ class _FrictionBreathOverlayState extends State<FrictionBreathOverlay>
 
                 // Decision Action Buttons
                 AnimatedPrimaryButton(
-                  text: 'Waa Iigu Filan Tahay (Ka Bax)',
+                  text: 'Way Iigu Filan Tahay (Ka Bax)',
                   icon: Icons.check_circle_outline_rounded,
                   onPressed: () {
                     AppSoundService.playClick();
